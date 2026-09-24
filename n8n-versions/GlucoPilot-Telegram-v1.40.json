@@ -1,0 +1,2558 @@
+{
+  "name": "GlucoPilot Telegram v1.41",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst message = input.message || input.edited_message;\n\nif (!message) {\n  return [{ json: { type: 'ignore' } }];\n}\n\nconst chatId = String(message.chat.id);\nconst timestamp = message.date;\n\n// Detectar imagen (foto)\nif (message.photo && message.photo.length > 0) {\n  const largestPhoto = message.photo[message.photo.length - 1];\n  return [{\n    json: {\n      type: 'image',\n      chat_id: chatId,\n      file_id: largestPhoto.file_id,\n      caption: message.caption ?? null,\n      timestamp\n    }\n  }];\n}\n\nconst text = (message.text ?? '').trim();\nconst textLower = text.toLowerCase();\n\n// Detectar /start <codigo> -> vinculacion de guardian via deep link\nif (text.startsWith('/start')) {\n  const parts = text.split(' ');\n  const startParam = parts[1] || null;\n  if (startParam) {\n    return [{\n      json: {\n        type: 'guardian_link',\n        chat_id: chatId,\n        link_code: startParam,\n        timestamp\n      }\n    }];\n  }\n  // /start sin parametro: bienvenida generica, se procesa como conversacion normal\n}\n\n// Detectar comando agregar guardian\nconst guardianCommands = [\n  'agregar guardian',\n  'agregar guardián',\n  'nuevo guardian',\n  'nuevo guardián',\n  'registrar guardian',\n  'registrar guardián'\n];\n\n// Detectar comando configurar rangos\nconst rangeCommands = [\n  'configurar rangos',\n  'configurar rango',\n  'mis rangos',\n  'cambiar rangos',\n  'cambiar rango'\n];\n\n// Detectar comando eliminar/resetear rangos\nconst deleteRangeCommands = [\n  'eliminar rangos',\n  'eliminar rango',\n  'borrar rangos',\n  'borrar rango',\n  'resetear rangos',\n  'resetear rango'\n];\n\nconst editGuardianCommands = [\n  'editar guardian',\n  'editar guardián',\n  'modificar guardian',\n  'modificar guardián'\n];\n\nconst deleteGuardianCommands = [\n  'eliminar guardian',\n  'eliminar guardián',\n  'borrar guardian',\n  'borrar guardián'\n];\n\nconst measurementScheduleCommands = [\n  'configurar mediciones',\n  'configurar medicion',\n  'configurar medición'\n];\n\nconst deleteMeasurementScheduleCommands = [\n  'eliminar mediciones',\n  'eliminar medicion',\n  'eliminar medición',\n  'borrar mediciones',\n  'borrar medicion',\n  'borrar medición'\n];\n\nconst editMeasurementScheduleCommands = [\n  'editar mediciones',\n  'editar medicion',\n  'editar medición',\n  'modificar mediciones',\n  'modificar medicion',\n  'modificar medición'\n];\n\nconst viewMeasurementScheduleCommands = [\n  'ver mediciones',\n  'ver medicion',\n  'ver medición',\n  'mis mediciones',\n  'mis horarios de medicion',\n  'mis horarios de medición',\n  'horarios de medicion',\n  'horarios de medición'\n];\n\nconst isGuardianCommand = guardianCommands.some(cmd => textLower.includes(cmd));\nconst isEditGuardianCommand = editGuardianCommands.some(cmd => textLower.includes(cmd));\nconst isDeleteGuardianCommand = deleteGuardianCommands.some(cmd => textLower.includes(cmd));\nconst isMeasurementScheduleCommand = measurementScheduleCommands.some(cmd => textLower.includes(cmd));\nconst isDeleteMeasurementScheduleCommand = deleteMeasurementScheduleCommands.some(cmd => textLower.includes(cmd));\nconst isEditMeasurementScheduleCommand = editMeasurementScheduleCommands.some(cmd => textLower.includes(cmd));\nconst isViewMeasurementScheduleCommand = viewMeasurementScheduleCommands.some(cmd => textLower.includes(cmd));\nconst isRangeCommand = rangeCommands.some(cmd => textLower.includes(cmd));\n\nif (isGuardianCommand) {\n  return [{\n    json: {\n      type: 'command',\n      command: 'add_guardian',\n      chat_id: chatId,\n      text,\n      timestamp\n    }\n  }];\n}\n\nif (isEditGuardianCommand) {\n  return [{\n    json: {\n      type: 'command',\n      command: 'edit_guardian',\n      chat_id: chatId,\n      text,\n      timestamp\n    }\n  }];\n}\n\nif (isDeleteGuardianCommand) {\n  return [{\n    json: {\n      type: 'command',\n      command: 'delete_guardian',\n      chat_id: chatId,\n      text,\n      timestamp\n    }\n  }];\n}\n\nif (isMeasurementScheduleCommand) {\n  return [{\n    json: {\n      type: 'command',\n      command: 'configure_measurements',\n      chat_id: chatId,\n      text,\n      timestamp\n    }\n  }];\n}\n\nif (isViewMeasurementScheduleCommand) {\n  return [{\n    json: {\n      type: 'command',\n      command: 'view_measurements',\n      chat_id: chatId,\n      text,\n      timestamp\n    }\n  }];\n}\n\nif (isDeleteMeasurementScheduleCommand) {\n  return [{\n    json: {\n      type: 'command',\n      command: 'delete_measurements',\n      chat_id: chatId,\n      text,\n      timestamp\n    }\n  }];\n}\n\nif (isEditMeasurementScheduleCommand) {\n  return [{\n    json: {\n      type: 'command',\n      command: 'edit_measurements',\n      chat_id: chatId,\n      text,\n      timestamp\n    }\n  }];\n}\n\nconst isDeleteRangeCommand = deleteRangeCommands.some(cmd => textLower.includes(cmd));\n\n// Detectar comandos de modo dormir / despertar\nconst sleepCommands = ['ir a dormir', 'irme a dormir', 'me voy a dormir', 'voy a dormir'];\nconst wakeCommands = ['levantarme', 'me levante', 'me levanté', 'desperte', 'desperté', 'ya me desperte', 'ya me desperté'];\n\nconst isSleepCommand = sleepCommands.some(cmd => textLower.includes(cmd));\nconst isWakeCommand = wakeCommands.some(cmd => textLower.includes(cmd));\n\nif (isSleepCommand) {\n  return [{\n    json: {\n      type: 'command',\n      command: 'go_to_sleep',\n      chat_id: chatId,\n      text,\n      timestamp\n    }\n  }];\n}\n\nif (isWakeCommand) {\n  return [{\n    json: {\n      type: 'command',\n      command: 'wake_up',\n      chat_id: chatId,\n      text,\n      timestamp\n    }\n  }];\n}\n\nif (isRangeCommand) {\n  return [{\n    json: {\n      type: 'command',\n      command: 'configure_ranges',\n      chat_id: chatId,\n      text,\n      timestamp\n    }\n  }];\n}\n\nif (isDeleteRangeCommand) {\n  return [{\n    json: {\n      type: 'command',\n      command: 'delete_ranges',\n      chat_id: chatId,\n      text,\n      timestamp\n    }\n  }];\n}\n\n// Detectar lectura de glucemia\nconst hasLongNumber = /\\d{8,}/.test(text);\nconst glucoseMatch = !hasLongNumber\n  ? text.match(/\\b(\\d{2,3})\\s*(mg\\/?dl?|mmol)?/i)\n  : null;\nconst isGlucoseReading = glucoseMatch !== null;\nconst glucoseValue = isGlucoseReading ? parseInt(glucoseMatch[1]) : null;\n\nconst eventContext = isGlucoseReading\n  ? text.replace(glucoseMatch[0], '').trim() || null\n  : null;\n\nreturn [{\n  json: {\n    type: isGlucoseReading ? 'glucose_reading' : 'conversation',\n    chat_id: chatId,\n    text,\n    glucose_value: glucoseValue,\n    event_context: eventContext,\n    timestamp\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3136,
+        1648
+      ],
+      "id": "02360b8d-4111-4911-bb66-eb1a6c7119c9",
+      "name": "Code Parse Message Telegram"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO glucose_readings (patient_phone, value_mgdl, event_context)\nVALUES ($1, $2, $3)\nRETURNING id, created_at;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}, {{ $('Code Parse Message Telegram').item.json.glucose_value }}, {{ $('Code Parse Message Telegram').item.json.event_context }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2496,
+        736
+      ],
+      "id": "e30da99f-7834-42a8-ba5b-b3f915d15d26",
+      "name": "Insert Glucose Reading",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n    value_mgdl,\n    event_context,\n    created_at\nFROM glucose_readings\nWHERE patient_phone = $1\nORDER BY created_at DESC\nLIMIT 7;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2704,
+        736
+      ],
+      "id": "17d528f4-908b-4314-ac04-a24e1875dba4",
+      "name": "Select Last 7 Glucose Reading",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const readings = $('Select Last 7 Glucose Reading').all();\nconst currentReading = $('Code Parse Message Telegram').item.json;\nconst guardiansCount = parseInt($('Check Guardians').item.json.total ?? '0');\nconst rangesRow = $('Get Patient Ranges').item.json ?? {};\nconst alertableGuardians = $('Get Alertable Guardians').all().map(g => g.json).filter(g => g.guardian_chat_id != null);\n\nconst current = currentReading.glucose_value;\nconst context = currentReading.event_context ?? null;\nconst chatId = currentReading.chat_id;\n\n// Rangos configurados por el paciente (default si nunca los configuro)\nconst criticalMin = rangesRow.critical_min ?? 70;\nconst criticalMax = rangesRow.critical_max ?? 250;\n\n// Calcular promedio\nconst values = readings.map(r => r.json.value_mgdl);\nconst avg = values.length > 0\n  ? Math.round(values.reduce((a, b) => a + b, 0) / values.length)\n  : current;\n\n// Calcular tendencia\nlet trend = 'Estable';\nif (values.length >= 2) {\n  const last = values[0];\n  const prev = values[1];\n  if (last - prev > 15) trend = 'Subiendo 📈';\n  else if (prev - last > 15) trend = 'Bajando 📉';\n}\n\n// Estado segun el rango configurado por el paciente (ya no hardcodeado)\nlet status = '';\nconst isCriticalLow = current < criticalMin;\nconst isCriticalHigh = current > criticalMax;\nconst isCritical = isCriticalLow || isCriticalHigh;\n\nif (isCriticalLow) status = '🔴 Hipoglucemia';\nelse if (isCriticalHigh) status = '🔴 Fuera de rango';\nelse status = '🟢 En rango';\n\n// Contexto de la lectura\nconst contextLine = context ? ` — ${context.charAt(0).toUpperCase() + context.slice(1)}` : '';\n\n// Prompt para Ollama\nconst systemPrompt = `Sos un asistente de salud para personas con diabetes. Respondé SIEMPRE en español con este formato exacto, sin agregar nada más:\\n\\n💡 [1 recomendación concreta y breve]\\n\\nRangos configurados por el paciente: ${criticalMin}-${criticalMax} mg/dL. NUNCA uses más de 5 líneas. NUNCA diagnostiques.`;\n\nconst historyText = readings.slice(0, 5).map(r => {\n  const ctx = r.json.event_context ? ` (${r.json.event_context})` : '';\n  return `${r.json.value_mgdl} mg/dL${ctx}`;\n}).join(', ');\n\nconst userPrompt = `Glucemia actual: ${current} mg/dL${contextLine}. Promedio: ${avg} mg/dL. Tendencia: ${trend}. Últimas lecturas: ${historyText}. Dame solo 1 recomendación breve.`;\n\n// Guardian reminder (invitar a registrar guardian si no tiene ninguno)\nconst totalReadings = readings.length;\nconst isReminderTime = totalReadings > 0 && totalReadings % 10 === 0;\n\nlet guardianReminder = '';\nif (guardiansCount === 0) {\n  if (isCritical) {\n    guardianReminder = isCriticalLow\n      ? '\\n\\n⚠️ Tu lectura está por debajo del rango seguro. ¿Querés que un familiar o médico reciba alertas en estos casos? Escribí *agregar guardian*.'\n      : '\\n\\n⚠️ Tu lectura está por encima del rango seguro. ¿Querés que un familiar o médico reciba alertas en estos casos? Escribí *agregar guardian*.';\n  } else if (isReminderTime) {\n    guardianReminder = '\\n\\n💡 _Tip: podés registrar un guardián escribiendo *agregar guardian*._';\n  }\n}\n\n// Header del mensaje\nconst messageHeader = `Estado: ${status}\\nLectura actual: ${current} mg/dL${contextLine}\\nPromedio últimas lecturas: ${avg} mg/dL\\nTendencia: ${trend}\\n`;\n\n// Alertas para guardianes ya vinculados (solo si la lectura es critica)\nlet guardianAlerts = [];\nif (isCritical && alertableGuardians.length > 0) {\n  const alertText = isCriticalLow\n    ? `🔴 *Alerta de hipoglucemia*\\n\\nSe registró una lectura de *${current} mg/dL*${contextLine}.\\nEste valor está por debajo del mínimo configurado (${criticalMin} mg/dL).`\n    : `🔴 *Alerta de hiperglucemia*\\n\\nSe registró una lectura de *${current} mg/dL*${contextLine}.\\nEste valor está por encima del máximo configurado (${criticalMax} mg/dL).`;\n\n  guardianAlerts = alertableGuardians.map(g => ({\n    chat_id: g.guardian_chat_id,\n    message: `${alertText}`\n  }));\n}\n\nreturn [{\n  json: {\n    chat_id: chatId,\n    message_header: messageHeader,\n    guardian_reminder: guardianReminder,\n    guardianAlerts,\n    ollamaBody: {\n      model: \"llama3.2:3b\",\n      stream: false,\n      messages: [\n        { role: \"system\", content: systemPrompt },\n        { role: \"user\", content: userPrompt }\n      ]\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3664,
+        736
+      ],
+      "id": "ad9ccafc-9227-4a3e-8cc0-5188d612128e",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO patients (phone)\nVALUES ($1)\nON CONFLICT (phone) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ $json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2304,
+        736
+      ],
+      "id": "16adedf3-ad11-4336-843a-571b1f4d9a16",
+      "name": "Upsert patients",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "glucose_reading",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "59c339b6-5063-4e55-b184-fdd85be5a618"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "9b5d2516-d9d4-4bed-a08d-7cd803b53728",
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "828b0244-01c1-4883-9932-1fe2f3582631",
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "command",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "f21cd419-666a-42b8-8396-adffac9492bb",
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "conversation",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "6e4fe139-4fe8-43e8-a651-7b9421f50cae",
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "guardian_link",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1312,
+        1552
+      ],
+      "id": "40cdad33-ae10-4957-af98-1f1f44fa3801",
+      "name": "Switch Type Glucosa Reading"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nconst chatId = $('Code Parse Message Telegram').item.json.chat_id;\nconst caption = $('Code Parse Message Telegram').item.json.caption;\n\nconst binaryData = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst base64Image = binaryData.toString('base64');\n\nconst systemPrompt = 'Sos un asistente nutricional especializado en diabetes tipo 2. ' +\n  'Cuando recibis una foto de comida, respondes SIEMPRE con este formato exacto:\\n\\n' +\n  '🍽️ *Plato identificado:* [nombre del plato]\\n\\n' +\n  '📊 *Macronutrientes estimados:*\\n' +\n  '- Carbohidratos: Xg\\n' +\n  '- Proteinas: Xg\\n' +\n  '- Grasas: Xg\\n' +\n  '- Calorias: Xkcal\\n\\n' +\n  '🩸 *Impacto glucemico estimado:*\\n' +\n  '- Indice glucemico aproximado: bajo/medio/alto\\n' +\n  '- Pico de glucosa estimado: +XX mg/dL (en persona sin insulina)\\n' +\n  '- Tiempo estimado del pico: X-X horas post-comida\\n\\n' +\n  '⚠️ *Alerta para diabeticos:* [ingrediente o porcion mas problematica]\\n\\n' +\n  '✅ *Recomendacion:* [1 accion concreta para reducir el impacto glucemico]\\n\\n' +\n  'Responde siempre en espanol. Se concreto con los numeros, usa estimaciones razonables basadas en una porcion visual estandar. ' +\n  'IMPORTANTE: Responde TODO en espanol, sin excepcion. ' +\n  'Ninguna palabra en ingles. ' +\n  'Ni los nombres de los platos, ni las alertas, ni las recomendaciones. ' +\n  'Si el plato tiene nombre en ingles, traducilo o descibilo en espanol.';\n\nconst userPrompt = caption\n  ? 'Foto de comida. Estado actual del paciente: \"' + caption + '\". ' +\n    'Si el mensaje menciona un valor de glucosa, usalo para personalizar la alerta. ' +\n    'Analiza el plato, calcula macronutrientes y responde en espanol con el informe completo. ' +\n    'Si la glucemia actual es alta (>180mg/dL), marca el plato como MUY RIESGOSO y se mas estricto en la recomendacion.'\n  : 'Foto de comida. Analiza el plato y completa el informe nutricional en espanol.';\n\nreturn [{\n  json: {\n    chat_id: chatId,\n    ollamaBody: {\n      model: 'llava',\n      stream: false,\n      messages: [\n        {\n          role: 'system',\n          content: systemPrompt\n        },\n        {\n          role: 'user',\n          content: userPrompt,\n          images: [base64Image]\n        }\n      ]\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        1552
+      ],
+      "id": "54cc2f07-8c8a-44d5-a01c-07cc91813692",
+      "name": "Code Converter img to base64"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://llava.glucopilot.net/api/chat",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json.ollamaBody) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2688,
+        1552
+      ],
+      "id": "c12b4986-49f1-463e-ab77-ccf472f4857d",
+      "name": "HTTP Llava Processing Img"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:11434/api/chat",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json.ollamaBody) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3936,
+        944
+      ],
+      "id": "d67dea6c-654c-4998-a9cc-c9a1ddfbe466",
+      "name": "HTTP Ollama Processing Text"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT state, data \nFROM conversation_state \nWHERE patient_phone = $1\nORDER BY updated_at DESC\nLIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2624,
+        2624
+      ],
+      "id": "f76874be-b845-447a-8f82-b904d6ff0ab2",
+      "name": "Get Conversation State",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO conversation_state (patient_phone, state, data)\nVALUES ($1, COALESCE(NULLIF($2, 'null'), 'none'), $3)\nON CONFLICT (patient_phone) \nDO UPDATE SET state = COALESCE(NULLIF($2, 'null'), 'none'), data = $3, updated_at = NOW();",
+        "options": {
+          "queryReplacement": "={{ $('Process Conversation').item.json.chat_id }}, {{ $('Process Conversation').item.json.next_state }}, {{ JSON.stringify($('Process Conversation').item.json.data) }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        7248,
+        3120
+      ],
+      "id": "cdd3df3f-3fc9-4967-8700-d4928850644b",
+      "name": "Save Conversation State",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO patients (phone)\nVALUES ($1)\nON CONFLICT (phone) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ $json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2384,
+        2624
+      ],
+      "id": "685957ff-8667-4f33-983c-2d10d0903c4a",
+      "name": "Upsert Patient Command",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const stateRow = $('Get Conversation State').first().json;\nconst message = $('Code Parse Message Telegram').item.json;\nconst guardiansList = $('Get Guardians List').all().map(g => g.json).filter(g => g.id != null);\nconst measurementSchedules = $('Get Measurement Schedules').all().map(s => s.json);\nconst patientName = $('Get Patient Name').item.json.name ?? null;\n\nconst currentState = (!stateRow.state || stateRow.state === 'null') ? 'none' : stateRow.state;\nconst data = typeof stateRow.data === 'string'\n  ? JSON.parse(stateRow.data)\n  : (stateRow.data ?? {});\nconst text = message.text?.toLowerCase().trim() ?? '';\nconst chatId = message.chat_id;\n\n// IMPORTANTE: reemplazar por el username real del bot (el que definiste en BotFather, sin @)\nconst BOT_USERNAME = 'GlucopilotBot';\n\nfunction generateLinkCode() {\n  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';\n  let code = '';\n  for (let i = 0; i < 6; i++) {\n    code += chars[Math.floor(Math.random() * chars.length)];\n  }\n  return code;\n}\n\nfunction formatGuardiansList(list) {\n  return list.map((g, i) => `${i + 1}. ${g.name}${g.is_doctor ? ' (médico)' : ''}`).join('\\n');\n}\n\nfunction formatMeasurementSchedules(list) {\n  const eventLabels = {\n    breakfast: '🍳 Desayuno',\n    lunch: '🍽️ Almuerzo',\n    tea: '☕ Merienda',\n    snack: '🍎 Colación',\n    dinner: '🍽️ Cena',\n    sleep: '😴 Irse a dormir',\n    sport: '🏃 Deporte',\n    other: '✏️ Otro'\n  };\n  const relationLabels = { before: 'Antes', after: 'Después', during: 'Durante' };\n\n  return list.map((s, i) => {\n    const event = eventLabels[s.event_type] || '✏️ Otro';\n    const relation = relationLabels[s.event_relation] || '';\n    const custom = s.custom_event ? ` — ${s.custom_event}` : '';\n    const time = String(s.measurement_time).slice(0, 5);\n    return `${i + 1}. ⏰ ${time} · ${relation} ${event}${custom}`;\n  }).join('\\n');\n}\n\nconst GUARDIAN_QUESTION = '👤 Vamos a registrar un guardián.\\n\\n¿Es tu *médico* o un *familiar* o un *amigo*?\\n\\nRespondé: *medico* / *familiar* / *amigo*\\n\\n_(Podés escribir *cancelar* en cualquier momento para salir sin guardar cambios)_';\n\nconst MEASUREMENT_EVENT_QUESTION =\n  '🩸 ¿Para qué momento querés configurar la medición?\\n\\n' +\n  '1. 🍳 Desayuno\\n' +\n  '2. 🍽️ Almuerzo\\n' +\n  '3. ☕ Merienda\\n' +\n  '4. 🍎 Colación\\n' +\n  '5. 🍽️ Cena\\n' +\n  '6. 😴 Irse a dormir\\n' +\n  '7. 🏃 Deporte\\n' +\n  '8. ✏️ Otro\\n\\n' +\n  'Respondé con el número.\\n\\n_(Podés escribir *cancelar* en cualquier momento para salir sin guardar cambios)_';\n\nlet next_state = null;\nlet action = null; // que escritura a la DB hay que ejecutar (si hay alguna), independiente del proximo estado de conversacion\nlet response = '';\nlet newData = { ...data };\n\nconst commandList = '📋 *Comandos disponibles:*\\n' +\n  '• *agregar guardian* / *editar guardian* / *eliminar guardian*\\n' +\n  '• *configurar rangos* / *eliminar rangos*\\n' +\n  '• *configurar mediciones* / *ver mediciones* / *editar mediciones* / *eliminar mediciones*\\n' +\n  '• *ir a dormir* / *levantarme* — pausa los avisos de inactividad a tus guardianes mientras dormís\\n' +\n  '• *acciones* / *comandos* — ver este listado en cualquier momento';\n\n// Comando agregar guardian\nif (message.type === 'command' && message.command === 'add_guardian') {\n  if (!patientName) {\n    return [{\n      json: {\n        chat_id: chatId,\n        next_state: 'ask_patient_name',\n        action: null,\n        response: 'Antes de agregar un guardián necesito saber cómo te llamás, así tus guardianes saben de quién reciben la alerta.\\n\\n¿Cuál es tu nombre?',\n        data: { pending_command: 'add_guardian' }\n      }\n    }];\n  }\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: 'guardian_is_doctor',\n      action: null,\n      response: GUARDIAN_QUESTION,\n      data: {}\n    }\n  }];\n}\n\n// Comando editar guardian\nif (message.type === 'command' && message.command === 'edit_guardian') {\n  if (guardiansList.length === 0) {\n    return [{\n      json: {\n        chat_id: chatId,\n        next_state: null,\n        action: null,\n        response: 'No tenés guardianes registrados todavía. Usá *agregar guardian* para crear uno.',\n        data: {}\n      }\n    }];\n  }\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: 'edit_guardian_select',\n      action: null,\n      response: `✏️ ¿Cuál guardián querés editar?\\n\\n${formatGuardiansList(guardiansList)}\\n\\nRespondé con el número o escribí *cancelar* para salir.`,\n      data: {}\n    }\n  }];\n}\n\n// Comando eliminar guardian\nif (message.type === 'command' && message.command === 'delete_guardian') {\n  if (guardiansList.length === 0) {\n    return [{\n      json: {\n        chat_id: chatId,\n        next_state: null,\n        action: null,\n        response: 'No tenés guardianes registrados todavía.',\n        data: {}\n      }\n    }];\n  }\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: 'delete_guardian_select',\n      action: null,\n      response: `🗑️ ¿Cuál guardián querés eliminar?\\n\\n${formatGuardiansList(guardiansList)}\\n\\nRespondé con el número o escribí *cancelar* para salir.`,\n      data: {}\n    }\n  }];\n}\n\n// Comando configurar horarios de medición\nif (message.type === 'command' && message.command === 'configure_measurements') {\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: 'measurement_event',\n      action: null,\n      response: '🩸 Vamos a configurar un horario de medición.\\n\\n' + MEASUREMENT_EVENT_QUESTION,\n      data: {}\n    }\n  }];\n}\n\n// Comando ver horarios de medición\nif (message.type === 'command' && message.command === 'view_measurements') {\n  if (measurementSchedules.length === 0) {\n    return [{\n      json: {\n        chat_id: chatId,\n        next_state: null,\n        action: null,\n        response: '🩸 No tenés horarios personalizados de medición configurados todavía.\\n\\nUsá *configurar mediciones* para crear uno.',\n        data: {}\n      }\n    }];\n  }\n\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: null,\n      action: null,\n      response: `🩸 *Tus horarios de medición*\\n\\n${formatMeasurementSchedules(measurementSchedules)}\\n\\nPodés usar *editar mediciones* o *eliminar mediciones* para modificar uno en particular.`,\n      data: {}\n    }\n  }];\n}\n\n// Comando eliminar un horario de medición específico\nif (message.type === 'command' && message.command === 'delete_measurements') {\n  if (measurementSchedules.length === 0) {\n    return [{\n      json: {\n        chat_id: chatId,\n        next_state: null,\n        action: null,\n        response: 'No tenés horarios personalizados de medición para eliminar.',\n        data: {}\n      }\n    }];\n  }\n\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: 'delete_measurement_select',\n      action: null,\n      response: `🗑️ ¿Cuál horario querés eliminar?\\n\\n${formatMeasurementSchedules(measurementSchedules)}\\n\\nRespondé con un solo número o escribí *cancelar* para salir.`,\n      data: {}\n    }\n  }];\n}\n\n// Comando editar un horario de medición específico\nif (message.type === 'command' && message.command === 'edit_measurements') {\n  if (measurementSchedules.length === 0) {\n    return [{\n      json: {\n        chat_id: chatId,\n        next_state: null,\n        action: null,\n        response: 'No tenés horarios personalizados de medición para editar. Usá *configurar mediciones* para crear uno.',\n        data: {}\n      }\n    }];\n  }\n\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: 'edit_measurement_select',\n      action: null,\n      response: `✏️ ¿Cuál horario querés editar?\\n\\n${formatMeasurementSchedules(measurementSchedules)}\\n\\nRespondé con un solo número o escribí *cancelar* para salir.`,\n      data: {}\n    }\n  }];\n}\n\n// Comando configurar rangos\nif (message.type === 'command' && message.command === 'configure_ranges') {\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: 'range_min',\n      action: null,\n      response: '⚙️ Vamos a configurar tus rangos personales de glucemia.\\n\\n¿Cuál es tu valor mínimo de alerta en mg/dL?\\n\\nEjemplo: *70* (valor por defecto)\\n\\nEste es el valor por debajo del cual se considera hipoglucemia.',\n      data: {}\n    }\n  }];\n}\n\n// Comando: ir a dormir (silencia SOLO las alertas de inactividad a guardianes, nunca las criticas)\nif (message.type === 'command' && message.command === 'go_to_sleep') {\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: null,\n      action: 'set_sleep_mode',\n      response: '😴 Listo, activé el modo dormir.\\n\\nMientras tanto no le voy a avisar a tus guardianes que no registrás mediciones (por hasta 12hs). Ojo: si tu glucemia sale de rango y me llega una lectura, esa alerta SIEMPRE se manda, duermas o no.\\n\\nCuando te levantes, escribime *levantarme*.',\n      data: {}\n    }\n  }];\n}\n\n// Comando: levantarme (reactiva las alertas de inactividad)\nif (message.type === 'command' && message.command === 'wake_up') {\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: null,\n      action: 'clear_sleep_mode',\n      response: '☀️ ¡Buen día! Reactivé las alertas de inactividad para tus guardianes.',\n      data: {}\n    }\n  }];\n}\n\n// Comando eliminar/resetear rangos\nif (message.type === 'command' && message.command === 'delete_ranges') {\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: 'delete_ranges_confirm',\n      action: null,\n      response: '🗑️ ¿Confirmás resetear tus rangos a los valores por defecto (70-250 mg/dL)?\\n\\nRespondé *si* o *no*.',\n      data: {}\n    }\n  }];\n}\n\n// Comandos para cancelar cualquier operación en curso\nconst cancelCommands = [\n  'cancelar',\n  'cancel',\n  'salir',\n  'volver',\n  'menu',\n  'menú'\n];\n\nif (cancelCommands.includes(text)) {\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: null,\n      action: null,\n      response: `❌ Operación cancelada. Volviste al menú principal.\\n\\n${commandList}`,\n      data: {}\n    }\n  }];\n}\n\n// Comando para ver el listado de acciones/comandos en cualquier momento\nconst helpCommands = ['acciones', 'comandos'];\n\nif (helpCommands.includes(text)) {\n  return [{\n    json: {\n      chat_id: chatId,\n      next_state: null,\n      action: null,\n      response: `👋 Esto es lo que puedo hacer por vos:\\n\\n${commandList}`,\n      data: {}\n    }\n  }];\n}\n\nconst nextStepsTips =\n  '⚙️ *Para arrancar, te recomiendo en este orden:*\\n' +\n  '1️⃣ *configurar rangos* — definí tus valores mínimo y máximo de alerta\\n' +\n  '2️⃣ *agregar guardian* — sumá a alguien que reciba avisos si algo sale de rango\\n' +\n  '3️⃣ *configurar mediciones* — programá recordatorios para no olvidarte de medir\\n\\n' +\n  '📝 *¿Cómo registro una medición?*\\n' +\n  'Escribime el valor y, si querés, el momento del día. Por ejemplo:\\n' +\n  '_145 antes del almuerzo_\\n\\n' +\n  '😴 *Un tip:* cuando te vayas a dormir, escribime *ir a dormir* — así tus guardianes no reciben avisos de \"no registraste nada\" mientras descansás. Las alertas por valores fuera de rango SIEMPRE se mandan igual, duermas o no.';\n\n// Flujo de conversación según estado actual\nswitch (currentState) {\n\n  case 'ask_name_new_patient': {\n    const nameInput = message.text?.trim();\n    if (!nameInput) {\n      next_state = 'ask_name_new_patient';\n      response = 'Decime tu nombre, por favor.';\n      break;\n    }\n    newData = { patient_name_to_save: nameInput };\n    action = 'save_patient_name';\n    next_state = null;\n    response = `¡Gracias, ${nameInput}! 🩸\\n\\n${nextStepsTips}\\n\\n${commandList}`;\n    break;\n  }\n\n  case 'ask_patient_name': {\n    const nameInput = message.text?.trim();\n    if (!nameInput) {\n      next_state = 'ask_patient_name';\n      response = 'Decime tu nombre, por favor.';\n      break;\n    }\n    newData.patient_name_to_save = nameInput;\n    action = 'save_patient_name';\n    const pending = newData.pending_command;\n    newData = { patient_name_to_save: nameInput }; // limpiamos, no hace falta arrastrar mas\n    if (pending === 'add_guardian') {\n      next_state = 'guardian_is_doctor';\n      response = `¡Gracias, ${nameInput}! ${GUARDIAN_QUESTION}`;\n    } else {\n      next_state = null;\n      response = `¡Gracias, ${nameInput}! Ya guardé tu nombre.`;\n    }\n    break;\n  }\n\n  case 'edit_guardian_select': {\n    const idx = parseInt(text) - 1;\n    if (!isNaN(idx) && guardiansList[idx]) {\n      newData.editing_guardian_id = guardiansList[idx].id;\n      newData.is_editing = true;\n      next_state = 'guardian_is_doctor';\n      response = `Vamos a editar a *${guardiansList[idx].name}*.\\n\\n¿Es tu *médico* o un *familiar* o un *amigo*?\\n\\nRespondé: *medico* / *familiar* / *amigo*`;\n    } else {\n      next_state = 'edit_guardian_select';\n      response = 'Respondé con el número de la lista.';\n    }\n    break;\n  }\n\n  case 'delete_guardian_select': {\n    const idx = parseInt(text) - 1;\n    if (!isNaN(idx) && guardiansList[idx]) {\n      newData.selected_guardian_id = guardiansList[idx].id;\n      newData.selected_guardian_name = guardiansList[idx].name;\n      next_state = 'delete_guardian_confirm';\n      response = `¿Confirmás eliminar a *${newData.selected_guardian_name}*? Respondé *si* o *no*.`;\n    } else {\n      next_state = 'delete_guardian_select';\n      response = 'Respondé con el número de la lista.';\n    }\n    break;\n  }\n\n  case 'delete_guardian_confirm': {\n    if (text === 'si' || text === 'sí') {\n      action = 'delete_guardian';\n      const deletedName = newData.selected_guardian_name;\n      const remainingGuardians = guardiansList.filter(g => g.id !== newData.selected_guardian_id);\n      if (remainingGuardians.length === 0) {\n        next_state = null;\n        response = `🗑️ Guardián *${deletedName}* eliminado correctamente.\\n\\nNo tenés más guardianes registrados. Usá *agregar guardian* para sumar uno.`;\n      } else {\n        next_state = 'delete_guardian_select';\n        response = `🗑️ Guardián *${deletedName}* eliminado correctamente.\\n\\n¿Querés eliminar otro?\\n\\n${formatGuardiansList(remainingGuardians)}\\n\\nRespondé con el número o escribí *cancelar* para salir.`;\n      }\n    } else if (text === 'no') {\n      next_state = null;\n      newData = {};\n      response = '❌ Eliminación cancelada.';\n    } else {\n      next_state = 'delete_guardian_confirm';\n      response = 'Respondé *si* o *no*.';\n    }\n    break;\n  }\n\n  case 'guardian_is_doctor':\n    if (text.includes('medico') || text.includes('médico')) {\n      newData.is_doctor = true;\n      next_state = 'guardian_name';\n      response = '👨‍⚕️ Perfecto.\\n\\n¿Cuál es el nombre completo de tu médico?';\n    } else if (text.includes('familiar')) {\n      newData.is_doctor = false;\n      next_state = 'guardian_name';\n      response = '👥 Perfecto.\\n\\n¿Cuál es el nombre de tu familiar?';\n    } else if (text.includes('amigo')) {\n      newData.is_doctor = false;\n      next_state = 'guardian_name';\n      response = '👥 Perfecto.\\n\\n¿Cuál es el nombre de tu amigo?';\n    } else {\n      next_state = 'guardian_is_doctor';\n      response = 'No entendí. Respondé *medico* / *familiar* / *amigo*';\n    }\n    break;\n\n  case 'guardian_name':\n    newData.name = message.text.trim();\n    next_state = 'guardian_phone';\n    response = `✅ Nombre guardado.\\n\\n¿Cuál es el número de ${newData.name}?\\n\\nEjemplo: 5491123456789`;\n    break;\n\n  case 'guardian_phone':\n    const cleanPhone = text.replace(/\\D/g, '');\n    if (cleanPhone.length >= 10 && cleanPhone.length <= 15) {\n      newData.guardian_phone = cleanPhone;\n      if (newData.is_doctor) {\n        next_state = 'guardian_report';\n        response = `📋 ¿Con qué frecuencia querés que ${newData.name} reciba reportes de tu glucemia?\\n\\nRespondé: *diario* / *semanal* / *mensual*`;\n      } else {\n        next_state = 'guardian_inactivity';\n        response = `📱 Número guardado.\\n\\n¿Cada cuántas horas sin registrar glucemia querés que ${newData.name} reciba una alerta de inactividad?\\n\\nEjemplo: *8*`;\n      }\n    } else {\n      next_state = 'guardian_phone';\n      response = 'El número no parece válido. Ingresalo sin espacios ni guiones.\\n\\nEjemplo: 5491123456789';\n    }\n    break;\n\n  case 'guardian_inactivity':\n    const hours = parseInt(text);\n    if (!isNaN(hours) && hours > 0 && hours <= 72) {\n      newData.inactivity_hours = hours;\n      newData.alert_on_inactivity = true;\n      newData.alert_on_critical = true;\n      newData.report_enabled = false;\n      next_state = 'guardian_confirm';\n      response = `📋 *Resumen del guardián:*\\n\\n👥 Familiar/amigo\\nNombre: ${newData.name}\\nTeléfono: ${newData.guardian_phone}\\nAlerta por inactividad: cada ${newData.inactivity_hours} horas\\nAlerta por valores críticos: ✅ activada\\n\\n¿Confirmás? Respondé *si* o *no*`;\n    } else {\n      next_state = 'guardian_inactivity';\n      response = 'Ingresá un número entre 1 y 72.\\n\\nEjemplo: *8*';\n    }\n    break;\n\n  case 'guardian_report':\n    const validIntervals = ['diario', 'semanal', 'mensual'];\n    if (validIntervals.includes(text)) {\n      newData.report_interval = text;\n      newData.report_enabled = true;\n      newData.alert_on_inactivity = false;\n      newData.alert_on_critical = false;\n      next_state = 'guardian_confirm';\n      response = `📋 *Resumen del guardián:*\\n\\n👨‍⚕️ Médico\\nNombre: ${newData.name}\\nTeléfono: ${newData.guardian_phone}\\nReportes: ${newData.report_interval}\\n\\n¿Confirmás? Respondé *si* o *no*`;\n    } else {\n      next_state = 'guardian_report';\n      response = 'Respondé *diario*, *semanal* o *mensual*';\n    }\n    break;\n\n  case 'guardian_confirm':\n    if (text === 'si' || text === 'sí') {\n      newData.confirmed = true;\n      // Segun el tipo de guardian solo se completa uno de los dos campos;\n      // forzamos el otro a null para que el INSERT/UPDATE siempre reciba todos los parametros.\n      newData.inactivity_hours = newData.inactivity_hours ?? null;\n      newData.report_interval = newData.report_interval ?? null;\n      next_state = null;\n\n      if (newData.is_editing) {\n        action = 'update_guardian';\n        response = '✏️ Guardián actualizado correctamente.';\n      } else {\n        newData.link_code = generateLinkCode();\n        action = 'save_guardian';\n        response = '✅ Guardián registrado correctamente.';\n      }\n\n      let frecReports = '';\n\n      if (newData.report_interval == 'diario') {\n        frecReports = newData.report_interval + 's';\n      } else {\n        frecReports = newData.report_interval + 'es';\n      }\n\n      if (newData.is_doctor) {\n        response += ` ${newData.name} recibirá reportes ${frecReports}.`;\n      } else {\n        response += ` ${newData.name} recibirá alertas si no registrás glucemia en ${newData.inactivity_hours} horas o si tu valor está fuera de rango.`;\n      }\n\n      if (action === 'save_guardian') {\n        response += `\\n\\n🔗 Para que ${newData.name} reciba las alertas por Telegram, mandale este link y pedile que lo abra:\\nhttps://t.me/${BOT_USERNAME}?start=${newData.link_code}\\n\\nHasta que no lo abra, no vamos a poder avisarle.`;\n      }\n\n      if (action === 'update_guardian') {\n        const updatedGuardiansList = guardiansList.map(g =>\n          g.id === newData.editing_guardian_id\n            ? { ...g, name: newData.name, is_doctor: newData.is_doctor }\n            : g\n        );\n        next_state = 'edit_guardian_select';\n        response += `\\n\\n¿Querés editar otro guardián?\\n\\n${formatGuardiansList(updatedGuardiansList)}\\n\\nRespondé con el número o escribí *cancelar* para salir.`;\n      } else {\n        next_state = 'guardian_add_another';\n        response += '\\n\\n¿Querés agregar otro guardián? Respondé *si* o *no*.';\n      }\n    } else if (text === 'no') {\n      const wasEditing = newData.is_editing;\n      next_state = null;\n      newData = {};\n      response = wasEditing\n        ? '❌ Edición cancelada.'\n        : '❌ Registro cancelado. Podés volver a escribir *agregar guardian* cuando quieras.';\n    } else {\n      next_state = 'guardian_confirm';\n      response = 'Respondé *si* para confirmar o *no* para cancelar.';\n    }\n    break;\n\n  case 'measurement_event': {\n    const eventMap = {\n      '1': { type: 'breakfast', label: '🍳 Desayuno' },\n      '2': { type: 'lunch', label: '🍽️ Almuerzo' },\n      '3': { type: 'tea', label: '☕ Merienda' },\n      '4': { type: 'snack', label: '🍎 Colación' },\n      '5': { type: 'dinner', label: '🍽️ Cena' },\n      '6': { type: 'sleep', label: '😴 Irse a dormir' },\n      '7': { type: 'sport', label: '🏃 Deporte' }\n    };\n\n    if (eventMap[text]) {\n      newData.measurement_event_type = eventMap[text].type;\n      newData.measurement_event_label = eventMap[text].label;\n      next_state = 'measurement_relation';\n      response = eventMap[text].type === 'sport'\n        ? `${eventMap[text].label}\\n\\n¿Cuándo querés medir?\\n\\n1. ⏱️ Antes del deporte\\n2. ⏱️ Después del deporte\\n3. 🏃 Durante el deporte\\n\\nRespondé con el número.`\n        : `${eventMap[text].label}\\n\\n¿La medición es antes o después?\\n\\n1. ⏪ Antes\\n2. ⏩ Después\\n\\nRespondé con el número.`;\n    } else if (text === '8') {\n      newData.measurement_event_type = 'other';\n      next_state = 'measurement_custom_event';\n      response = '✏️ ¿Para qué evento querés configurar la medición?\\n\\nEjemplo: *antes de salir de casa* o *después de tomar medicación*.';\n    } else {\n      next_state = 'measurement_event';\n      response = 'No entendí la opción.\\n\\nRespondé con un número del *1 al 8*.';\n    }\n    break;\n  }\n\n  case 'measurement_custom_event': {\n    const customEvent = message.text?.trim();\n    if (!customEvent) {\n      next_state = 'measurement_custom_event';\n      response = 'Decime para qué evento querés configurar la medición.';\n      break;\n    }\n    newData.custom_event = customEvent;\n    next_state = 'measurement_relation';\n    response = `✏️ Evento: *${customEvent}*\\n\\n¿Cuándo querés realizar la medición?\\n\\n1. ⏪ Antes\\n2. ⏩ Después\\n\\nRespondé con el número.`;\n    break;\n  }\n\n  case 'measurement_relation': {\n    const relationMap = { '1': 'before', '2': 'after', '3': 'during' };\n    const relation = relationMap[text];\n    if (!relation || (relation === 'during' && newData.measurement_event_type !== 'sport')) {\n      next_state = 'measurement_relation';\n      response = newData.measurement_event_type === 'sport'\n        ? 'Respondé *1* antes, *2* después o *3* durante.'\n        : 'Respondé *1* antes o *2* después.';\n      break;\n    }\n    newData.measurement_relation = relation;\n    next_state = 'measurement_time';\n    response = '⏰ ¿A qué hora querés realizar esta medición?\\n\\nUsá el formato *HH:MM*.\\n\\nEjemplo: *08:00*';\n    break;\n  }\n\n  case 'measurement_time': {\n    const timeMatch = text.match(/^([01]\\d|2[0-3]):([0-5]\\d)$/);\n    if (!timeMatch) {\n      next_state = 'measurement_time';\n      response = '⏰ La hora no tiene un formato válido.\\n\\nUsá *HH:MM*.\\n\\nEjemplo: *08:00*';\n      break;\n    }\n    newData.measurement_time = text;\n    const relationLabels = { before: 'Antes', after: 'Después', during: 'Durante' };\n    const relationLabel = relationLabels[newData.measurement_relation];\n    const eventLabel = newData.measurement_event_label || `✏️ ${newData.custom_event}`;\n    next_state = 'measurement_confirm';\n    response = '📋 *Resumen del horario de medición*\\n\\n' +\n      `⏰ Hora: *${newData.measurement_time}*\\n` +\n      `${eventLabel}\\n` +\n      `📍 Momento: *${relationLabel}*\\n` +\n      (newData.custom_event ? `✏️ Evento: *${newData.custom_event}*\\n` : '') +\n      '\\n¿Confirmás este horario?\\n\\nRespondé *si* o *no*.';\n    break;\n  }\n\n  case 'measurement_confirm': {\n    if (text === 'si' || text === 'sí') {\n      action = newData.is_editing_measurement ? 'update_measurement_schedule' : 'save_measurement_schedule';\n      next_state = null;\n      const relationLabel = { before: 'Antes', after: 'Después', during: 'Durante' }[newData.measurement_relation];\n      response = newData.is_editing_measurement\n        ? ('✅ *Horario de medición actualizado*\\n\\n' + `⏰ ${newData.measurement_time}\\n`)\n        : ('✅ *Horario de medición configurado*\\n\\n' + `⏰ ${newData.measurement_time}\\n`);\n      response +=\n        `${newData.measurement_event_label || '✏️ Otro'}\\n` +\n        `📍 ${relationLabel}` +\n        (newData.custom_event ? `\\n✏️ ${newData.custom_event}` : '') +\n        '\\n\\nTe voy a recordar registrar tu glucemia en ese horario.';\n\n      if (newData.is_editing_measurement) {\n        const updatedSchedules = measurementSchedules.map(s =>\n          s.id === newData.measurement_schedule_id\n            ? {\n                ...s,\n                event_type: newData.measurement_event_type,\n                event_relation: newData.measurement_relation,\n                custom_event: newData.custom_event,\n                measurement_time: newData.measurement_time\n              }\n            : s\n        );\n        next_state = 'edit_measurement_select';\n        response += `\\n\\n¿Querés editar otro horario?\\n\\n${formatMeasurementSchedules(updatedSchedules)}\\n\\nRespondé con un número o escribí *cancelar* para salir.`;\n      } else {\n        next_state = 'measurement_add_another';\n        response += '\\n\\n¿Querés agregar otro horario de medición? Respondé *si* o *no*.';\n      }\n    } else if (text === 'no') {\n      next_state = null;\n      newData = {};\n      response = '❌ Configuración cancelada.';\n    } else {\n      next_state = 'measurement_confirm';\n      response = 'Respondé *si* para confirmar o *no* para cancelar.';\n    }\n    break;\n  }\n\n  case 'delete_measurement_select': {\n    const selected = parseInt(text, 10);\n    if (!Number.isInteger(selected) || selected < 1 || selected > measurementSchedules.length) {\n      next_state = 'delete_measurement_select';\n      response = `Elegí un solo número entre *1 y ${measurementSchedules.length}*.\\n\\n${formatMeasurementSchedules(measurementSchedules)}\\n\\nO escribí *cancelar* para salir.`;\n      break;\n    }\n\n    const selectedSchedule = measurementSchedules[selected - 1];\n    newData.measurement_schedule_id = selectedSchedule.id;\n    newData.measurement_schedule_label = `⏰ ${String(selectedSchedule.measurement_time).slice(0, 5)}`;\n    next_state = 'delete_measurement_confirm';\n    response = `🗑️ Vas a eliminar el horario ${newData.measurement_schedule_label}.\\n\\n¿Confirmás? Respondé *si* o *no*.`;\n    break;\n  }\n\n  case 'delete_measurement_confirm': {\n    if (text === 'si' || text === 'sí') {\n      action = 'delete_measurement_schedule';\n      const deletedLabel = newData.measurement_schedule_label || '';\n      const remainingSchedules = measurementSchedules.filter(s => s.id !== newData.measurement_schedule_id);\n      if (remainingSchedules.length === 0) {\n        next_state = null;\n        response = `✅ Horario ${deletedLabel} eliminado correctamente.\\n\\nNo tenés más horarios de medición configurados. Usá *configurar mediciones* para crear uno.`;\n      } else {\n        next_state = 'delete_measurement_select';\n        response = `✅ Horario ${deletedLabel} eliminado correctamente.\\n\\n¿Querés eliminar otro?\\n\\n${formatMeasurementSchedules(remainingSchedules)}\\n\\nRespondé con un número o escribí *cancelar* para salir.`;\n      }\n    } else if (text === 'no') {\n      next_state = null;\n      newData = {};\n      response = '❌ Operación cancelada. Tus horarios no cambiaron.';\n    } else {\n      next_state = 'delete_measurement_confirm';\n      response = 'Respondé *si* o *no*.';\n    }\n    break;\n  }\n\n  case 'edit_measurement_select': {\n    const selected = parseInt(text, 10);\n    if (!Number.isInteger(selected) || selected < 1 || selected > measurementSchedules.length) {\n      next_state = 'edit_measurement_select';\n      response = `Elegí un solo número entre *1 y ${measurementSchedules.length}*.\\n\\n${formatMeasurementSchedules(measurementSchedules)}\\n\\nO escribí *cancelar* para salir.`;\n      break;\n    }\n\n    const selectedSchedule = measurementSchedules[selected - 1];\n    const eventLabels = { breakfast: '🍳 Desayuno', lunch: '🍽️ Almuerzo', tea: '☕ Merienda', snack: '🍎 Colación', dinner: '🍽️ Cena', sleep: '😴 Irse a dormir', sport: '🏃 Deporte', other: '✏️ Otro' };\n    newData.measurement_schedule_id = selectedSchedule.id;\n    newData.is_editing_measurement = true;\n    newData.measurement_event_type = selectedSchedule.event_type;\n    newData.measurement_event_label = eventLabels[selectedSchedule.event_type] || '✏️ Otro';\n    newData.custom_event = selectedSchedule.custom_event || null;\n    next_state = 'measurement_event';\n    response = '✏️ Vamos a editar este horario.\\n\\n' + formatMeasurementSchedules([selectedSchedule]) + '\\n\\nElegí nuevamente el momento de la medición:\\n\\n1. 🍳 Desayuno\\n2. 🍽️ Almuerzo\\n3. ☕ Merienda\\n4. 🍎 Colación\\n5. 🍽️ Cena\\n6. 😴 Irse a dormir\\n7. 🏃 Deporte\\n8. ✏️ Otro\\n\\nRespondé con el número.';\n    // Reiniciamos el evento seleccionado para que el usuario pueda cambiarlo.\n    newData.measurement_event_type = null;\n    newData.measurement_event_label = null;\n    newData.custom_event = null;\n    break;\n  }\n\n  case 'delete_ranges_confirm':\n    if (text === 'si' || text === 'sí') {\n      action = 'delete_ranges';\n      next_state = null;\n      newData = {};\n      response = '✅ Rangos reseteados a los valores por defecto (70-250 mg/dL).';\n    } else if (text === 'no') {\n      next_state = null;\n      newData = {};\n      response = '❌ Operación cancelada. Tus rangos actuales no cambiaron.';\n    } else {\n      next_state = 'delete_ranges_confirm';\n      response = 'Respondé *si* o *no*.';\n    }\n    break;\n\n  case 'range_min':\n    const minVal = parseInt(text);\n    if (!isNaN(minVal) && minVal >= 40 && minVal <= 100) {\n      newData.critical_min = minVal;\n      next_state = 'range_max';\n      response = `✅ Mínimo configurado: ${minVal} mg/dL.\\n\\n¿Cuál es tu valor máximo de alerta en mg/dL?\\n\\nEjemplo: *250* (valor por defecto)\\n\\nEste es el valor por encima del cual se considera hiperglucemia.`;\n    } else {\n      next_state = 'range_min';\n      response = 'Ingresá un valor entre 40 y 100 mg/dL.\\n\\nEjemplo: *70*';\n    }\n    break;\n\n  case 'range_max':\n    const maxVal = parseInt(text);\n    if (!isNaN(maxVal) && maxVal >= 150 && maxVal <= 400) {\n      newData.critical_max = maxVal;\n      next_state = 'range_confirm';\n      response = `📋 *Resumen de tus rangos:*\\n\\nMínimo: ${newData.critical_min} mg/dL\\nMáximo: ${maxVal} mg/dL\\n\\n¿Confirmás? Respondé *si* o *no*`;\n    } else {\n      next_state = 'range_max';\n      response = 'Ingresá un valor entre 150 y 400 mg/dL.\\n\\nEjemplo: *250*';\n    }\n    break;\n\n  case 'range_confirm':\n    if (text === 'si' || text === 'sí') {\n      newData.confirmed = true;\n      action = 'update_ranges';\n      next_state = null;\n      response = `✅ Rangos configurados correctamente.\\n\\nTus guardianes recibirán alertas cuando tu glucemia sea menor a ${newData.critical_min} mg/dL o mayor a ${newData.critical_max} mg/dL.`;\n    } else if (text === 'no') {\n      next_state = null;\n      newData = {};\n      response = '❌ Configuración cancelada. Podés volver a escribir *configurar rangos* cuando quieras.';\n    } else {\n      next_state = 'range_confirm';\n      response = 'Respondé *si* para confirmar o *no* para cancelar.';\n    }\n    break;\n\n  case 'guardian_add_another':\n    if (text === 'si' || text === 'sí') {\n      newData = {};\n      next_state = 'guardian_is_doctor';\n      response = GUARDIAN_QUESTION;\n    } else {\n      next_state = null;\n      newData = {};\n      response = '👍 Listo, cualquier cosa escribime.';\n    }\n    break;\n\n  case 'measurement_add_another':\n    if (text === 'si' || text === 'sí') {\n      newData = {};\n      next_state = 'measurement_event';\n      response = MEASUREMENT_EVENT_QUESTION;\n    } else {\n      next_state = null;\n      newData = {};\n      response = '👍 Listo, cualquier cosa escribime.';\n    }\n    break;\n\n  default: {\n    next_state = null;\n    // A esta altura, con el chequeo de paciente nuevo antes del switch principal,\n    // llegar aca con !patientName deberia ser un caso raro (red de contencion).\n    response = !patientName\n      ? `👋 ¡Hola! Soy *GlucoPilot*.\\n\\n${nextStepsTips}\\n\\n${commandList}`\n      : `No entendí tu mensaje 🤔\\n\\nSi querés registrar tu glucemia, mandá el valor. Ejemplo: *145 antes del almuerzo*\\n\\n${commandList}`;\n    break;\n  }\n}\n\nreturn [{\n  json: {\n    chat_id: chatId,\n    next_state,\n    action,\n    response,\n    data: newData\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3920,
+        2624
+      ],
+      "id": "83e36b0b-5eaa-43eb-bc5f-d75b2671d1b5",
+      "name": "Process Conversation"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT COUNT(*) as total \nFROM guardians \nWHERE patient_phone = $1 \nAND active = true;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2912,
+        736
+      ],
+      "id": "700efad7-f876-4e28-b236-dd4c8b5d46f8",
+      "name": "Check Guardians",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "75b95679-a016-43be-a382-4a20d24398f4",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "save_guardian",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4192,
+        2624
+      ],
+      "id": "ab0c6e76-6c90-4606-9c84-cd439c2f8510",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO guardians (\n    patient_phone,\n    guardian_phone,\n    name,\n    is_doctor,\n    inactivity_hours,\n    report_interval,\n    alert_on_critical,\n    alert_on_inactivity,\n    report_enabled,\n    active,\n    link_code,\n    last_inactivity_alert_at\n) VALUES ($1, $2, $3, $4, NULLIF($5, 'null')::integer, NULLIF($6, 'null'), $7, $8, $9, true, $10, NOW());",
+        "options": {
+          "queryReplacement": "={{ $json.chat_id }}, {{ $json.data.guardian_phone }}, {{ $json.data.name }}, {{ $json.data.is_doctor }}, {{ $json.data.inactivity_hours }}, {{ $json.data.report_interval }}, {{ $json.data.alert_on_critical }}, {{ $json.data.alert_on_inactivity }}, {{ $json.data.report_enabled }}, {{ $json.data.link_code }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4400,
+        2368
+      ],
+      "id": "800fb2c8-d6a4-417f-8f17-64792f7af897",
+      "name": "Save Guardian",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "558ee265-00f7-46e8-9e27-5dc794917e2f",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "update_ranges",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4432,
+        2832
+      ],
+      "id": "913a529b-23c4-49d8-bebe-9c7b50cc5fa1",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE patients \nSET critical_min = $1, \n    critical_max = $2, \n    updated_at = NOW()\nWHERE phone = $3;",
+        "options": {
+          "queryReplacement": "={{ $json.data.critical_min }}, {{ $json.data.critical_max }}, {{ $json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4672,
+        2624
+      ],
+      "id": "f0b8c064-1f22-4382-8d7f-9108d51aa557",
+      "name": "Update Ranges",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -3552,
+        1648
+      ],
+      "id": "8563f267-9f8b-4dc3-a25e-dcaa9692e9f1",
+      "name": "Telegram Trigger",
+      "webhookId": "b8307a7d-1516-4dfb-bdb4-dd84ed42c410",
+      "credentials": {
+        "telegramApi": {
+          "id": "glxnJrSTrPBjPNrz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.file_id }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2288,
+        1552
+      ],
+      "id": "7e8a52d1-e973-4332-9937-9ac07c4d5475",
+      "name": "Telegram Download File",
+      "webhookId": "9c23537c-520a-462a-9f4d-c7f81d7a9088",
+      "credentials": {
+        "telegramApi": {
+          "id": "glxnJrSTrPBjPNrz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Code Converter img to base64').item.json.chat_id }}",
+        "text": "={{ $('HTTP Llava Processing Img').item.json.message.content }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2896,
+        1552
+      ],
+      "id": "6abb9472-a850-46a6-a42b-73d2798e0327",
+      "name": "Telegram Send Llava Result",
+      "webhookId": "c3e3a047-4e54-48e9-8faa-30223827c074",
+      "credentials": {
+        "telegramApi": {
+          "id": "glxnJrSTrPBjPNrz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Code Parse Message Telegram').item.json.chat_id }}",
+        "text": "={{ $('Code in JavaScript').item.json.message_header + $('HTTP Ollama Processing Text').item.json.message.content + $('Code in JavaScript').item.json.guardian_reminder }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4320,
+        944
+      ],
+      "id": "7241bbaf-43ee-49c1-b06f-f5851c35d270",
+      "name": "Telegram Send Ollama Result",
+      "webhookId": "db654eb4-ac7a-4c8a-b249-397e3c504069",
+      "credentials": {
+        "telegramApi": {
+          "id": "glxnJrSTrPBjPNrz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Process Conversation').item.json.chat_id }}",
+        "text": "={{ $('Process Conversation').item.json.response }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        7600,
+        3104
+      ],
+      "id": "2614c6aa-5729-4fa8-874c-355ec91934e0",
+      "name": "Telegram Send Conversation Reply",
+      "webhookId": "6f7a00e5-460c-496d-a490-63106e399087",
+      "credentials": {
+        "telegramApi": {
+          "id": "glxnJrSTrPBjPNrz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE guardians g\nSET guardian_chat_id = $1\nFROM patients p\nWHERE g.link_code = $2\n  AND g.patient_phone = p.phone\nRETURNING p.name AS patient_name, g.name AS guardian_name, g.patient_phone,\n          g.is_doctor, g.inactivity_hours, g.report_interval;",
+        "options": {
+          "queryReplacement": "={{ $json.chat_id }}, {{ $json.link_code }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2192,
+        3360
+      ],
+      "id": "ba4f210f-5a2e-4f92-b8cf-a9f6104ec005",
+      "name": "Link Guardian",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Code Parse Message Telegram').item.json.chat_id }}",
+        "text": "={{ $json.patient_phone ? ('✅ Quedaste vinculado como guardián de ' + ($json.patient_name || 'tu paciente') + '. ' + ($json.is_doctor ? ('Vas a recibir reportes de su glucemia con frecuencia ' + ($json.report_interval || 'periódica') + '.') : ('A partir de ahora vas a recibir alertas si su glucemia sale de rango o si no hay una carga de valores en un período de ' + ($json.inactivity_hours || '8') + ' hs.'))) : '⚠️ El link de vinculación no es válido o ya expiró. Pedile a la persona que te agregó que te comparta uno nuevo.' }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2416,
+        3360
+      ],
+      "id": "04ba5e5f-7bb7-49e8-ace3-6084a0c44122",
+      "name": "Telegram Send Link Confirmation",
+      "webhookId": "b70f8c5c-334b-4489-a278-9c68de1a8963",
+      "credentials": {
+        "telegramApi": {
+          "id": "glxnJrSTrPBjPNrz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT critical_min, critical_max\nFROM patients\nWHERE phone = $1;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3136,
+        736
+      ],
+      "id": "df52a4fb-a6c2-4007-aa74-4a68a817e116",
+      "name": "Get Patient Ranges",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT guardian_chat_id, name\nFROM guardians\nWHERE patient_phone = $1\n  AND active = true\n  AND alert_on_critical = true\n  AND guardian_chat_id IS NOT NULL;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3376,
+        736
+      ],
+      "id": "d28d8dd8-95a1-4528-8192-27ddbb3c9a7d",
+      "name": "Get Alertable Guardians",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "guardianAlerts",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        3936,
+        496
+      ],
+      "id": "15830b8a-6538-42b7-9c50-e1f10d1183aa",
+      "name": "Split Out Guardian Alerts"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4320,
+        496
+      ],
+      "id": "86b472a9-6c88-48ad-84e5-63608c8a8e8c",
+      "name": "Telegram Send Guardian Alert",
+      "webhookId": "fdeff585-14fd-4842-b413-a91b2dce9a84",
+      "credentials": {
+        "telegramApi": {
+          "id": "glxnJrSTrPBjPNrz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, name, is_doctor\nFROM guardians\nWHERE patient_phone = $1\n  AND active = true\nORDER BY created_at ASC;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2864,
+        2624
+      ],
+      "id": "79de9b2b-a33a-4745-a768-9159be9b684d",
+      "name": "Get Guardians List",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM guardians\nWHERE id = $1 AND patient_phone = $2;",
+        "options": {
+          "queryReplacement": "={{ $json.data.selected_guardian_id }}, {{ $json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4912,
+        2800
+      ],
+      "id": "0a036888-d451-4066-b788-f7678e6a478f",
+      "name": "Delete Guardian",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE guardians\nSET name = $1,\n    guardian_phone = $2,\n    is_doctor = $3,\n    inactivity_hours = NULLIF($4, 'null')::integer,\n    report_interval = NULLIF($5, 'null'),\n    alert_on_critical = $6,\n    alert_on_inactivity = $7,\n    report_enabled = $8,\n    last_inactivity_alert_at = NOW()\nWHERE id = $9 AND patient_phone = $10;",
+        "options": {
+          "queryReplacement": "={{ $json.data.name }}, {{ $json.data.guardian_phone }}, {{ $json.data.is_doctor }}, {{ $json.data.inactivity_hours }}, {{ $json.data.report_interval }}, {{ $json.data.alert_on_critical }}, {{ $json.data.alert_on_inactivity }}, {{ $json.data.report_enabled }}, {{ $json.data.editing_guardian_id }}, {{ $json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        5104,
+        2944
+      ],
+      "id": "fa2ee446-196b-4ba6-92e7-368a63650d49",
+      "name": "Update Guardian",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cb87c7c7-ec5f-4167-ab8d-807cdeed00c3",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "delete_guardian",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4672,
+        3024
+      ],
+      "id": "ba956e4c-4a05-4c5a-9434-56a1611b0ad0",
+      "name": "If2"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "da984104-822c-4208-ba11-f669136825d3",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "update_guardian",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4928,
+        3168
+      ],
+      "id": "ff8f729a-3864-4de4-98ae-c161bb8b7658",
+      "name": "If3"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT name FROM patients WHERE phone = $1;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3424,
+        2624
+      ],
+      "id": "9bc2bc28-6747-4884-a87c-ac24d21ad0b7",
+      "name": "Get Patient Name",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "74d2b1a4-df76-44ba-9dd9-8c2243551e12",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "save_patient_name",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5120,
+        3376
+      ],
+      "id": "cf2dba44-6412-45f0-8db5-143d03251a79",
+      "name": "If4"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE patients SET name = $1, updated_at = NOW() WHERE phone = $2;",
+        "options": {
+          "queryReplacement": "={{ $json.data.patient_name_to_save }}, {{ $json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        5312,
+        3136
+      ],
+      "id": "05cd56cc-2b1e-4174-8d0d-8623129c408a",
+      "name": "Save Patient Name",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE patients\nSET critical_min = NULL,\n    critical_max = NULL,\n    updated_at = NOW()\nWHERE phone = $1;",
+        "options": {
+          "queryReplacement": "={{ $json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        5488,
+        3344
+      ],
+      "id": "baa3ec35-7224-4a04-9135-26b7eee535c9",
+      "name": "Delete Ranges",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "3a45f64c-a15c-453e-9ae8-5f5085c5f7b4",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "delete_ranges",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5360,
+        3664
+      ],
+      "id": "641eb8d5-37fe-4ca5-b719-20f591b93d15",
+      "name": "If5"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT state, data \nFROM conversation_state \nWHERE patient_phone = $1\nORDER BY updated_at DESC\nLIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -2848,
+        1648
+      ],
+      "id": "257217be-f04e-431b-b617-cb77708c4d48",
+      "name": "Get State For Routing",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $('Code Parse Message Telegram').item.json;\nconst stateRow = $input.first().json ?? {};\nconst hasPendingState = !!stateRow.state && stateRow.state !== 'null' && stateRow.state !== 'none';\n\nlet finalType = parsed.type;\n\n// Si el mensaje parece una lectura de glucemia (2-3 digitos) pero hay una\n// conversacion en curso que espera una respuesta numerica (rangos, horas de\n// inactividad, seleccion de guardian de una lista, etc.), se interpreta como\n// parte de esa conversacion y NO como una lectura nueva de glucemia.\nif (parsed.type === 'glucose_reading' && hasPendingState) {\n  finalType = 'conversation';\n}\n\nreturn [{\n  json: {\n    ...parsed,\n    type: finalType\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2544,
+        1648
+      ],
+      "id": "2c7c221b-1bfb-4a6b-9bea-de071b1ddad8",
+      "name": "Resolve Message Type"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -3520,
+        752
+      ],
+      "id": "55f64717-cf16-4eb9-9f2e-c6a5574e28c4",
+      "name": "Check Inactivity Schedule"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT g.id AS guardian_id, g.guardian_chat_id, g.inactivity_hours, g.last_inactivity_alert_at,\n       p.phone AS patient_phone, p.name AS patient_name,\n       lr.last_reading_at\nFROM guardians g\nJOIN patients p ON p.phone = g.patient_phone\nLEFT JOIN LATERAL (\n    SELECT MAX(created_at) AS last_reading_at\n    FROM glucose_readings gr\n    WHERE gr.patient_phone = g.patient_phone\n) lr ON true\nWHERE g.active = true\n  AND g.alert_on_inactivity = true\n  AND g.guardian_chat_id IS NOT NULL\n  AND g.inactivity_hours IS NOT NULL\n  AND (\n        lr.last_reading_at IS NULL\n        OR lr.last_reading_at <= NOW() - (g.inactivity_hours || ' hours')::interval\n      )\n  AND (\n        g.last_inactivity_alert_at IS NULL\n        OR (lr.last_reading_at IS NOT NULL AND g.last_inactivity_alert_at < lr.last_reading_at)\n        OR g.last_inactivity_alert_at <= NOW() - (g.inactivity_hours || ' hours')::interval\n      )\n  -- No avisar por inactividad si el paciente esta en modo \"dormir\" (con tope de seguridad de 12hs)\n  AND NOT (\n        p.sleep_started_at IS NOT NULL\n        AND p.sleep_started_at > NOW() - INTERVAL '12 hours'\n      );",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -3280,
+        752
+      ],
+      "id": "d768a14e-dd0a-41be-8200-d1af97865a28",
+      "name": "Get Guardians To Alert Inactivity",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(r => r.json);\n\nreturn rows.map(row => {\n  let message;\n\n  if (!row.last_reading_at) {\n    message = `🔕 *Alerta de inactividad*\\n\\n${row.patient_name || 'Tu paciente'} todavía no registró ninguna medición de glucemia.`;\n  } else {\n    const hoursSince = Math.floor((Date.now() - new Date(row.last_reading_at).getTime()) / 3600000);\n    message = `🔕 *Alerta de inactividad*\\n\\n${row.patient_name || 'Tu paciente'} no registró mediciones de glucemia hace ${hoursSince} horas (más del límite configurado de ${row.inactivity_hours} hs).`;\n  }\n\n  return {\n    json: {\n      guardian_id: row.guardian_id,\n      chat_id: row.guardian_chat_id,\n      message\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3056,
+        752
+      ],
+      "id": "a7c47d53-b51a-4cdf-bb67-efb1c068f789",
+      "name": "Build Inactivity Alert Messages"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -2832,
+        752
+      ],
+      "id": "c09abf0b-2eb7-42d3-af1b-3983474820c8",
+      "name": "Telegram Send Inactivity Alert",
+      "webhookId": "a68bef32-0dee-4464-a7d2-74c141806483",
+      "credentials": {
+        "telegramApi": {
+          "id": "glxnJrSTrPBjPNrz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE guardians SET last_inactivity_alert_at = NOW() WHERE id = $1;",
+        "options": {
+          "queryReplacement": "={{ $('Build Inactivity Alert Messages').item.json.guardian_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -2608,
+        752
+      ],
+      "id": "cea52976-ed10-42de-98a6-f7931c2165b1",
+      "name": "Mark Inactivity Alert Sent",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "measurement-save-condition",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "save_measurement_schedule",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        5568,
+        3856
+      ],
+      "id": "36e77360-9949-4b94-93b3-2ce07b708b47",
+      "name": "If6"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO measurement_schedules (\n    patient_phone,\n    measurement_time,\n    event_type,\n    event_relation,\n    custom_event,\n    reminder_enabled,\n    active,\n    last_reminder_at\n)\nVALUES ($1, $2::time, $3, $4, NULLIF($5, 'null'), true, true, NULL);",
+        "options": {
+          "queryReplacement": "={{ $('Process Conversation').item.json.chat_id }}, {{ $('Process Conversation').item.json.data.measurement_time }}, {{ $('Process Conversation').item.json.data.measurement_event_type }}, {{ $('Process Conversation').item.json.data.measurement_relation }}, {{ $('Process Conversation').item.json.data.custom_event || null }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        5680,
+        3552
+      ],
+      "id": "37659e01-d5a9-4824-b567-6c5230fa5370",
+      "name": "Save Measurement Schedule",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "measurement-delete-condition",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "delete_measurement_schedule",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        5744,
+        4080
+      ],
+      "id": "3e4cc238-94bf-4177-9cf9-c13302f2ad44",
+      "name": "If7"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE measurement_schedules\nSET active = false,\n    reminder_enabled = false,\n    updated_at = NOW()\nWHERE id = $2\n  AND patient_phone = $1\n  AND active = true;",
+        "options": {
+          "queryReplacement": "={{ $('Process Conversation').item.json.chat_id }}, {{ $('Process Conversation').item.json.data.measurement_schedule_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        5872,
+        3744
+      ],
+      "id": "5dae200a-07e3-4ff0-aa90-fb5b5b1b5341",
+      "name": "Delete Measurement Schedule",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    ms.id AS schedule_id,\n    ms.patient_phone,\n    p.name AS patient_name,\n    ms.measurement_time,\n    ms.event_type,\n    ms.event_relation,\n    ms.custom_event\nFROM measurement_schedules ms\nJOIN patients p ON p.phone = ms.patient_phone\nWHERE ms.active = true\n  AND ms.reminder_enabled = true\n  AND ms.measurement_time <= (NOW() AT TIME ZONE 'America/Argentina/Buenos_Aires')::time\n  AND ms.measurement_time > ((NOW() AT TIME ZONE 'America/Argentina/Buenos_Aires')::time - INTERVAL '5 minutes')\n  AND (\n      ms.last_reminder_at IS NULL\n      OR (ms.last_reminder_at AT TIME ZONE 'America/Argentina/Buenos_Aires')::date < (NOW() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date\n  );",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -3280,
+        960
+      ],
+      "id": "e4875264-d7b5-49c4-bed9-bac9f3f4c675",
+      "name": "Get Due Measurement Schedules",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(r => r.json);\n\nconst eventPhrases = {\n  breakfast: { before: 'antes del desayuno', after: 'después del desayuno', during: 'durante el desayuno' },\n  lunch: { before: 'antes del almuerzo', after: 'después del almuerzo', during: 'durante el almuerzo' },\n  tea: { before: 'antes de la merienda', after: 'después de la merienda', during: 'durante la merienda' },\n  snack: { before: 'antes de la colación', after: 'después de la colación', during: 'durante la colación' },\n  dinner: { before: 'antes de la cena', after: 'después de la cena', during: 'durante la cena' },\n  sleep: { before: 'antes de ir a dormir', after: 'antes de ir a dormir', during: 'antes de ir a dormir' },\n  sport: { before: 'antes de hacer deporte', after: 'después de hacer deporte', during: 'durante el deporte' }\n};\n\nfunction getGreeting(hour) {\n  if (hour >= 5 && hour < 12) return 'Buenos días';\n  if (hour >= 12 && hour < 20) return 'Buenas tardes';\n  return 'Buenas noches';\n}\n\nreturn rows.map(row => {\n  const timeStr = String(row.measurement_time).slice(0, 5);\n  const hour = parseInt(String(row.measurement_time).slice(0, 2), 10);\n  const greeting = getGreeting(hour);\n  const name = row.patient_name ? `, ${row.patient_name}` : '';\n\n  const phraseMap = eventPhrases[row.event_type];\n  const eventPhrase = row.custom_event\n    ? `para \"${row.custom_event}\"`\n    : (phraseMap ? (phraseMap[row.event_relation] || phraseMap.before) : 'para tu control de rutina');\n\n  const message =\n    `${greeting}${name}! 🩸\\n\\n` +\n    `Son las ${timeStr} y llegó la hora de medirte ${eventPhrase}.\\n\\n` +\n    `Mandame el valor cuando lo tengas. Por ejemplo: *105*`;\n\n  return { json: { schedule_id: row.schedule_id, chat_id: row.patient_phone, message } };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3040,
+        960
+      ],
+      "id": "27e61af3-d69f-4d43-96c5-0713d7afac1d",
+      "name": "Build Measurement Reminder"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -2800,
+        960
+      ],
+      "id": "26b5f6be-227e-4f06-98cc-e3269f91a1fc",
+      "name": "Telegram Send Measurement Reminder",
+      "webhookId": "d40d039d-3afd-462d-9d2e-5c41636be7f6",
+      "credentials": {
+        "telegramApi": {
+          "id": "glxnJrSTrPBjPNrz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE measurement_schedules\nSET last_reminder_at = NOW(),\n    updated_at = NOW()\nWHERE id = $1;",
+        "options": {
+          "queryReplacement": "={{ $('Build Measurement Reminder').item.json.schedule_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -2560,
+        960
+      ],
+      "id": "250c22a9-bb34-43d2-8fc6-a0a82e4ce924",
+      "name": "Mark Measurement Reminder Sent",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    id,\n    measurement_time,\n    event_type,\n    event_relation,\n    custom_event,\n    active,\n    reminder_enabled\nFROM measurement_schedules\nWHERE patient_phone = $1\n  AND active = true\nORDER BY measurement_time ASC, id ASC;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}"
+        }
+      },
+      "id": "982eb4ed-d1ab-43e0-bec4-f335bcc1eb8f",
+      "name": "Get Measurement Schedules",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.2,
+      "position": [
+        3648,
+        2624
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE measurement_schedules\nSET measurement_time = $2::time,\n    event_type = $3,\n    event_relation = $4,\n    custom_event = NULLIF($5, 'null'),\n    reminder_enabled = true,\n    active = true,\n    updated_at = NOW(),\n    last_reminder_at = NULL\nWHERE id = $6\n  AND patient_phone = $1\n  AND active = true;",
+        "options": {
+          "queryReplacement": "={{ $('Process Conversation').item.json.chat_id }}, {{ $('Process Conversation').item.json.data.measurement_time }}, {{ $('Process Conversation').item.json.data.measurement_event_type }}, {{ $('Process Conversation').item.json.data.measurement_relation }}, {{ $('Process Conversation').item.json.data.custom_event }}, {{ $('Process Conversation').item.json.data.measurement_schedule_id }}"
+        }
+      },
+      "id": "61a82ea5-3017-4a41-9017-132bcf4ff6c0",
+      "name": "Update Measurement Schedule",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.2,
+      "position": [
+        6112,
+        3952
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "measurement-update-condition",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "update_measurement_schedule",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "34889061-360f-4096-9a68-14c77b5a7259",
+      "name": "If8",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        5968,
+        4384
+      ]
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        3184,
+        2624
+      ],
+      "id": "a6968fbd-5900-4cca-8da2-5252f877ab4e",
+      "name": "Limit To One (Guardians List)"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT phone FROM patients WHERE phone = $1;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -1872,
+        2128
+      ],
+      "id": "27e04eaa-808a-4185-8748-96bfce9c0d03",
+      "name": "Check Patient Exists",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "683702e0-d930-4056-b4a6-0ec47951910f",
+              "leftValue": "={{ $json.phone ? 'existente' : 'nuevo' }}",
+              "rightValue": "nuevo",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1136,
+        2400
+      ],
+      "id": "b911d817-24f7-4029-ac09-1cb20bbe7180",
+      "name": "If Is New Patient"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO patients (phone)\nVALUES ($1)\nON CONFLICT (phone) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -864,
+        1824
+      ],
+      "id": "06a81a8a-61db-4e12-84d9-27aa011d8b83",
+      "name": "Register New Patient",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Code Parse Message Telegram').item.json.chat_id }}",
+        "text": "👋 ¡Hola! Soy *GlucoPilot*, tu copiloto de glucosa.\n\nTe ayudo a llevar el control de tu glucemia y avisarle a tus guardianes (familiares, amigos o tu médico) si algo sale de lo esperado.\n\nAntes de arrancar, ¿cómo te llamás?",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -144,
+        1760
+      ],
+      "id": "b46c71a6-ef7d-476c-8d50-1d953a498d5c",
+      "name": "Telegram Send Welcome",
+      "webhookId": "2361ac7f-5f52-467b-bc8d-6ac028881f0e",
+      "credentials": {
+        "telegramApi": {
+          "id": "glxnJrSTrPBjPNrz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7a9c4c21-81b4-4818-87dc-1920669f3685",
+              "leftValue": "={{ $json.type }}",
+              "rightValue": "guardian_link",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -2240,
+        1648
+      ],
+      "id": "22c320f0-4888-4ee4-a8d7-911a567e0d9b",
+      "name": "If Is Guardian Link"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO conversation_state (patient_phone, state, data)\nVALUES ($1, $2, $3)\nON CONFLICT (patient_phone)\nDO UPDATE SET state = $2, data = $3, updated_at = NOW();",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Telegram').item.json.chat_id }}, {{ \"ask_name_new_patient\" }}, {{ \"{}\" }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        896,
+        60
+      ],
+      "id": "59cc2031-d220-46bc-816b-d2e5a4100ab8",
+      "name": "Save Initial Conversation State",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: $('Resolve Message Type').item.json }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        300
+      ],
+      "id": "69597ba3-4d53-407f-b186-c036989c1693",
+      "name": "Restore Message Data"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE patients SET sleep_started_at = NOW() WHERE phone = $1;",
+        "options": {
+          "queryReplacement": "={{ $json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2100,
+        1250
+      ],
+      "id": "9daa22c8-0abf-425d-9a17-60be88641c25",
+      "name": "Set Sleep Mode",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE patients SET sleep_started_at = NULL WHERE phone = $1;",
+        "options": {
+          "queryReplacement": "={{ $json.chat_id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2100,
+        1350
+      ],
+      "id": "02f4dde9-9aa3-4576-9d00-ca08df70f186",
+      "name": "Clear Sleep Mode",
+      "credentials": {
+        "postgres": {
+          "id": "4pTMWC4f84IQhSN0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ded0ccd1-c2b4-4e01-8e2f-12f313349392",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "set_sleep_mode",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1900,
+        1250
+      ],
+      "id": "8287f90b-656c-4cc9-bf0e-5aa4c40eba98",
+      "name": "If9"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "e2202760-cab6-4e10-8d56-9198602f469b",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "clear_sleep_mode",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1900,
+        1350
+      ],
+      "id": "1192e1d0-c31a-4e13-bb85-e4e07055fed5",
+      "name": "If10"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code Parse Message Telegram": {
+      "main": [
+        [
+          {
+            "node": "Get State For Routing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Glucose Reading": {
+      "main": [
+        [
+          {
+            "node": "Select Last 7 Glucose Reading",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Last 7 Glucose Reading": {
+      "main": [
+        [
+          {
+            "node": "Check Guardians",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Ollama Processing Text",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split Out Guardian Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert patients": {
+      "main": [
+        [
+          {
+            "node": "Insert Glucose Reading",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Type Glucosa Reading": {
+      "main": [
+        [
+          {
+            "node": "Upsert patients",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram Download File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upsert Patient Command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upsert Patient Command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Link Guardian",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Converter img to base64": {
+      "main": [
+        [
+          {
+            "node": "HTTP Llava Processing Img",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Llava Processing Img": {
+      "main": [
+        [
+          {
+            "node": "Telegram Send Llava Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Ollama Processing Text": {
+      "main": [
+        [
+          {
+            "node": "Telegram Send Ollama Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Conversation State": {
+      "main": [
+        [
+          {
+            "node": "Get Guardians List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Conversation State": {
+      "main": [
+        [
+          {
+            "node": "Telegram Send Conversation Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Patient Command": {
+      "main": [
+        [
+          {
+            "node": "Get Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Conversation": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Guardians": {
+      "main": [
+        [
+          {
+            "node": "Get Patient Ranges",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Save Guardian",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Guardian": {
+      "main": [
+        [
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Update Ranges",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Ranges": {
+      "main": [
+        [
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Code Parse Message Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Download File": {
+      "main": [
+        [
+          {
+            "node": "Code Converter img to base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Link Guardian": {
+      "main": [
+        [
+          {
+            "node": "Telegram Send Link Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out Guardian Alerts": {
+      "main": [
+        [
+          {
+            "node": "Telegram Send Guardian Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If2": {
+      "main": [
+        [
+          {
+            "node": "Delete Guardian",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If3": {
+      "main": [
+        [
+          {
+            "node": "Update Guardian",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Guardian": {
+      "main": [
+        [
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Guardian": {
+      "main": [
+        [
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If4": {
+      "main": [
+        [
+          {
+            "node": "Save Patient Name",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Patient Name": {
+      "main": [
+        [
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If5": {
+      "main": [
+        [
+          {
+            "node": "Delete Ranges",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Ranges": {
+      "main": [
+        [
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get State For Routing": {
+      "main": [
+        [
+          {
+            "node": "Resolve Message Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Message Type": {
+      "main": [
+        [
+          {
+            "node": "If Is Guardian Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Inactivity Schedule": {
+      "main": [
+        [
+          {
+            "node": "Get Guardians To Alert Inactivity",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Due Measurement Schedules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Guardians To Alert Inactivity": {
+      "main": [
+        [
+          {
+            "node": "Build Inactivity Alert Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Inactivity Alert Messages": {
+      "main": [
+        [
+          {
+            "node": "Telegram Send Inactivity Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Send Inactivity Alert": {
+      "main": [
+        [
+          {
+            "node": "Mark Inactivity Alert Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If6": {
+      "main": [
+        [
+          {
+            "node": "Save Measurement Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Measurement Schedule": {
+      "main": [
+        [
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If7": {
+      "main": [
+        [
+          {
+            "node": "Delete Measurement Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Due Measurement Schedules": {
+      "main": [
+        [
+          {
+            "node": "Build Measurement Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Measurement Reminder": {
+      "main": [
+        [
+          {
+            "node": "Telegram Send Measurement Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Send Measurement Reminder": {
+      "main": [
+        [
+          {
+            "node": "Mark Measurement Reminder Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Measurement Schedule": {
+      "main": [
+        [
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If8": {
+      "main": [
+        [
+          {
+            "node": "Update Measurement Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If9",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Measurement Schedule": {
+      "main": [
+        [
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Patient Ranges": {
+      "main": [
+        [
+          {
+            "node": "Get Alertable Guardians",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Alertable Guardians": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Guardians List": {
+      "main": [
+        [
+          {
+            "node": "Limit To One (Guardians List)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit To One (Guardians List)": {
+      "main": [
+        [
+          {
+            "node": "Get Patient Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Patient Name": {
+      "main": [
+        [
+          {
+            "node": "Get Measurement Schedules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Measurement Schedules": {
+      "main": [
+        [
+          {
+            "node": "Process Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Patient Exists": {
+      "main": [
+        [
+          {
+            "node": "If Is New Patient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Is New Patient": {
+      "main": [
+        [
+          {
+            "node": "Register New Patient",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Restore Message Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Register New Patient": {
+      "main": [
+        [
+          {
+            "node": "Save Initial Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Is Guardian Link": {
+      "main": [
+        [
+          {
+            "node": "Switch Type Glucosa Reading",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Patient Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Initial Conversation State": {
+      "main": [
+        [
+          {
+            "node": "Telegram Send Welcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Message Data": {
+      "main": [
+        [
+          {
+            "node": "Switch Type Glucosa Reading",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If9": {
+      "main": [
+        [
+          {
+            "node": "Set Sleep Mode",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If10": {
+      "main": [
+        [
+          {
+            "node": "Clear Sleep Mode",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Sleep Mode": {
+      "main": [
+        [
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Sleep Mode": {
+      "main": [
+        [
+          {
+            "node": "Save Conversation State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "93e6d1e6-d68a-45b8-ac68-331906f6911f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e58d74ded621eae356ae436f0b8664298b77ab2ee5907fac6755779217411165"
+  },
+  "nodeGroups": [],
+  "id": "ktxDpGkm5sguKost",
+  "tags": []
+}
