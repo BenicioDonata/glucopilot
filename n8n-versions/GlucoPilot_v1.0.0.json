@@ -1,0 +1,684 @@
+{
+  "name": "GlucoPilot",
+  "nodes": [
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        384,
+        480
+      ],
+      "id": "7586d13f-29a8-4ba8-8376-f9fb25f98925",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const query = $input.first().json.query;\n\nif (query['hub.mode'] === 'subscribe' && query['hub.verify_token'] === 'glucopilot_secret_2025') {\n  return {\n    statusCode: 200,\n    body: query['hub.challenge']\n  };\n}\n\nreturn {\n  statusCode: 403,\n  body: 'Forbidden'\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        480
+      ],
+      "id": "722a6de3-d149-4688-820a-af3276d4f585",
+      "name": "Code Challenge Meta"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst body = input.body;\n\nconst entry = body?.entry?.[0];\nconst change = entry?.changes?.[0];\nconst value = change?.value;\nconst message = value?.messages?.[0];\n\nif (!message) {\n  return [{ json: { type: 'ignore' } }];\n}\n\nconst phone = message.from;\nconst timestamp = message.timestamp;\n\n// Detectar tipo de mensaje\nif (message.image) {\n  return [{\n    json: {\n      type: 'image',\n      phone,\n      image_id: message.image.id,\n      caption: message.image.caption ?? null,\n      timestamp\n    }\n  }];\n}\n\nconst text = message.text?.body?.trim() ?? '';\n\nconst glucoseMatch = text.match(/\\b(\\d{2,3})\\s*(mg\\/?dl?|mmol)?/i);\nconst isGlucoseReading = glucoseMatch !== null;\nconst glucoseValue = isGlucoseReading ? parseInt(glucoseMatch[1]) : null;\n\nconst eventContext = isGlucoseReading\n  ? text.replace(glucoseMatch[0], '').trim() || null\n  : null;\n\nreturn [{\n  json: {\n    type: isGlucoseReading ? 'glucose_reading' : 'conversation',\n    phone,\n    text,\n    glucose_value: glucoseValue,\n    event_context: eventContext,\n    timestamp\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -96
+      ],
+      "id": "a2648c5a-7c4f-489f-8617-544050f7a8c1",
+      "name": "Code Parse Message Meta"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "diabetes",
+        "options": {
+          "responseCode": {
+            "values": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -240,
+        -96
+      ],
+      "id": "600dc8a1-8f97-4033-ae86-72284d7ab2a0",
+      "name": "POST Meta",
+      "webhookId": "08364352-945b-4f21-8e7d-ac71188ad02b"
+    },
+    {
+      "parameters": {
+        "path": "diabetes",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -48,
+        480
+      ],
+      "id": "3782fca5-eb11-45f9-9bed-a0910005263a",
+      "name": "GET Meta",
+      "webhookId": "4257123b-c1f0-406f-8772-6e702b59161d"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "58b33a1e-208b-458b-a73c-59a53798dcaa",
+              "leftValue": "={{ $json.type }}",
+              "rightValue": "glucose_reading",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -48,
+        656
+      ],
+      "id": "d4a43ae9-bb57-4d4b-8198-f572f820bddb",
+      "name": "Condition Type of Glucose Reading"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO glucose_readings (patient_phone, value_mgdl, event_context)\nVALUES ($1, $2, $3)\nRETURNING id, created_at;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Meta').item.json.phone }}, {{ $('Code Parse Message Meta').item.json.glucose_value }}, {{ $('Code Parse Message Meta').item.json.event_context }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        640,
+        -336
+      ],
+      "id": "1db8ae5d-670b-4d0f-9c94-fa9dd9d7279b",
+      "name": "Insert Glucose Reading",
+      "credentials": {
+        "postgres": {
+          "id": "kNpYnXOK7FgnhYmq",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n    value_mgdl,\n    event_context,\n    created_at\nFROM glucose_readings\nWHERE patient_phone = $1\nORDER BY created_at DESC\nLIMIT 7;",
+        "options": {
+          "queryReplacement": "={{ $('Code Parse Message Meta').item.json.phone }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        848,
+        -336
+      ],
+      "id": "4781b410-9c3c-4eda-a510-ccdd5c8633da",
+      "name": "Select Last 7 Glucose Reading",
+      "credentials": {
+        "postgres": {
+          "id": "kNpYnXOK7FgnhYmq",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const readings = $('Select Last 7 Glucose Reading').all();\nconst currentReading = $('Code Parse Message Meta').item.json;\n\nconst history = readings.map(r => {\n  const date = new Date(r.json.created_at).toLocaleDateString('es-AR');\n  const context = r.json.event_context ? ' (' + r.json.event_context + ')' : '';\n  return '- ' + r.json.value_mgdl + ' mg/dL' + context + ' — ' + date;\n}).join('\\n');\n\nconst current = currentReading.glucose_value;\nconst context = currentReading.event_context ?? 'sin contexto adicional';\n\nconst avg = readings.length > 0 \n  ? Math.round(readings.reduce((sum, r) => sum + r.json.value_mgdl, 0) / readings.length)\n  : current;\n\nconst systemPrompt = 'Sos GlucoPilot, un asistente de control glucémico para personas con diabetes. ' +\n  'Respondés SIEMPRE en español con este formato exacto, sin agregar nada más:\\n\\n' +\n  'Estado: [🟢 En rango / 🟡 Atención / 🔴 Fuera de rango]\\n' +\n  'Lectura actual: X mg/dL — [pre/post almuerzo/cena/etc si se menciona]\\n' +\n  'Promedio últimas lecturas: X mg/dL\\n' +\n  'Tendencia: [subiendo / bajando / estable]\\n' +\n  '💡 [1 recomendación concreta y breve]\\n\\n' +\n  'Rangos: 70-130 mg/dL = en rango. <70 = hipoglucemia. >180 = hiperglucemia. ' +\n  'NUNCA uses más de 5 líneas. NUNCA hagas preguntas al paciente. NUNCA diagnostiques.';\n\nconst userPrompt = 'Glucemia actual: ' + current + ' mg/dL. ' +\n  'Contexto: ' + context + '. ' +\n  'Historial:\\n' + history + '\\n' +\n  'Promedio calculado: ' + avg + ' mg/dL.';\n\nreturn {\n  json: {\n    phone: currentReading.phone,\n    ollamaBody: {\n      model: 'llama3.2:3b',\n      stream: false,\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ]\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        -336
+      ],
+      "id": "a986b393-b50a-410d-ad79-896e92a45ea1",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO patients (phone)\nVALUES ($1)\nON CONFLICT (phone) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ $json.phone }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        448,
+        -336
+      ],
+      "id": "65cc9fdd-c586-4709-82f3-6894b38eb46e",
+      "name": "Upsert patients",
+      "credentials": {
+        "postgres": {
+          "id": "kNpYnXOK7FgnhYmq",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "glucose_reading",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "59c339b6-5063-4e55-b184-fdd85be5a618"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "9b5d2516-d9d4-4bed-a08d-7cd803b53728",
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "828b0244-01c1-4883-9932-1fe2f3582631",
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "ignore",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        -112
+      ],
+      "id": "fc2b82a0-691a-4e17-978c-8c8665e5f941",
+      "name": "Switch Type Glucosa Reading"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Downlaod Img Url').item.json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        656,
+        -96
+      ],
+      "id": "8731fadd-2057-44bf-a8ec-7aabcfa5b2f9",
+      "name": "Real Download File",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "0DFzIogfHMSYhrfu",
+          "name": "Header Auth Meta test"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v25.0/{{ $json.image_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "url"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        448,
+        -96
+      ],
+      "id": "72f9e244-2ee2-4ff2-b504-544bc2b7d6c1",
+      "name": "Downlaod Img Url",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "0DFzIogfHMSYhrfu",
+          "name": "Header Auth Meta test"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nconst phone = $('Code Parse Message Meta').item.json.phone;\nconst caption = $('Code Parse Message Meta').item.json.caption;\n\nconst binaryData = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst base64Image = binaryData.toString('base64');\n\nconst systemPrompt = 'Sos un asistente nutricional especializado en diabetes tipo 2. ' +\n  'Cuando recibís una foto de comida, respondés SIEMPRE con este formato exacto:\\n\\n' +\n  '🍽️ *Plato identificado:* [nombre del plato]\\n\\n' +\n  '📊 *Macronutrientes estimados:*\\n' +\n  '- Carbohidratos: Xg\\n' +\n  '- Proteínas: Xg\\n' +\n  '- Grasas: Xg\\n' +\n  '- Calorías: Xkcal\\n\\n' +\n  '🩸 *Impacto glucémico estimado:*\\n' +\n  '- Índice glucémico aproximado: bajo/medio/alto\\n' +\n  '- Pico de glucosa estimado: +XX mg/dL (en persona sin insulina)\\n' +\n  '- Tiempo estimado del pico: X-X horas post-comida\\n\\n' +\n  '⚠️ *Alerta para diabéticos:* [ingrediente o porción más problemática]\\n\\n' +\n  '✅ *Recomendación:* [1 acción concreta para reducir el impacto glucémico]\\n\\n' +\n  'Respondé siempre en español. Sé concreto con los números, usá estimaciones razonables basadas en una porción visual estándar. ' +\n  'IMPORTANTE: Respondé TODO en español, sin excepción. ' +\n  'Ninguna palabra en inglés. ' +\n  'Ni los nombres de los platos, ni las alertas, ni las recomendaciones. ' +\n  'Si el plato tiene nombre en inglés, traducilo o describilo en español.';\n\nconst userPrompt = caption \n  ? 'Foto de comida. Estado actual del paciente: \"' + caption + '\". ' +\n    'Si el mensaje menciona un valor de glucosa, úsalo para personalizar la alerta. ' +\n    'Analizá el plato, calculá macronutrientes y respondé en español con el informe completo. ' +\n    'Si la glucemia actual es alta (>180mg/dL), marcá el plato como MUY RIESGOSO y sé más estricto en la recomendación.'\n  : 'Foto de comida. Analizá el plato y completá el informe nutricional en español.';\n\nreturn [{\n  json: {\n    phone,\n    ollamaBody: {\n      model: 'llava',\n      stream: false,\n      messages: [\n        {\n          role: 'system',\n          content: systemPrompt\n        },\n        {\n          role: 'user',\n          content: userPrompt,\n          images: [base64Image]\n        }\n      ]\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        -96
+      ],
+      "id": "5df3215a-6109-4498-b62f-7d61385236f7",
+      "name": "Code Converter img to base64"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://llava.glucopilot.net/api/chat",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json.ollamaBody) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1072,
+        -96
+      ],
+      "id": "017805d3-4dd6-4107-bc10-08404a9e4ea7",
+      "name": "HTTP Llava Processing Img"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://llava.glucopilot.net/api/chat",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json.ollamaBody) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1264,
+        -336
+      ],
+      "id": "2435ec74-7fb4-469c-9028-0aeee7181962",
+      "name": "HTTP Ollama Processing Text"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v25.0/1102813349578062/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ (() => {   let phone = $('Code Parse Message Meta').item.json.phone;   if (phone.startsWith('5491')) {     phone = '5411' + '15' + phone.slice(5);   }   return JSON.stringify({     messaging_product: \"whatsapp\",     to: phone,     type: \"text\",     text: { body: $('HTTP Llava Processing Img').item.json.message.content }   }); })() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1280,
+        -96
+      ],
+      "id": "a8f496ab-7d52-4bfb-be01-f503d1f300ca",
+      "name": "HTTP Whatsapp Llava",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "0DFzIogfHMSYhrfu",
+          "name": "Header Auth Meta test"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v25.0/1102813349578062/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ (() => {\n  let phone = $('Code Parse Message Meta').item.json.phone;\n  if (phone.startsWith('5491')) {\n    phone = '5411' + '15' + phone.slice(5);\n  }\n  return JSON.stringify({\n    messaging_product: \"whatsapp\",\n    to: phone,\n    type: \"text\",\n    text: { body: $('HTTP Ollama Processing Text').item.json.message.content }\n  });\n})() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1488,
+        -336
+      ],
+      "id": "1fee8670-ff51-40da-989b-a9816d397d24",
+      "name": "HTTP WhatsApp Ollama",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "0DFzIogfHMSYhrfu",
+          "name": "Header Auth Meta test"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "GET Meta": [
+      {
+        "json": {
+          "headers": {
+            "host": "n8n.glucopilot.net",
+            "user-agent": "facebookplatform/1.0 (+http://developers.facebook.com)",
+            "accept": "*/*",
+            "accept-encoding": "gzip, br",
+            "cdn-loop": "cloudflare; loops=1",
+            "cf-connecting-ip": "2a03:2880:25ff:74::",
+            "cf-ipcountry": "US",
+            "cf-ray": "9f29502609e0160a-ATL",
+            "cf-visitor": "{\"scheme\":\"https\"}",
+            "cf-warp-tag-id": "b7449071-bcb4-4f66-b7a4-4b724088b4c5",
+            "connection": "keep-alive",
+            "x-forwarded-for": "2a03:2880:25ff:74::",
+            "x-forwarded-proto": "https"
+          },
+          "params": {},
+          "query": {
+            "hub.mode": "subscribe",
+            "hub.challenge": "1594740396",
+            "hub.verify_token": "glucopilot_secret_2025",
+            "hub_mode": "subscribe",
+            "hub_challenge": "1594740396",
+            "hub_verify_token": "glucopilot_secret_2025"
+          },
+          "body": {},
+          "webhookUrl": "https://n8n.glucopilot.net/webhook-test/diabetes",
+          "executionMode": "test"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Code Challenge Meta": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook": {
+      "main": [
+        []
+      ]
+    },
+    "Code Parse Message Meta": {
+      "main": [
+        [
+          {
+            "node": "Switch Type Glucosa Reading",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Meta": {
+      "main": [
+        [
+          {
+            "node": "Code Parse Message Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Meta": {
+      "main": [
+        [
+          {
+            "node": "Code Challenge Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Condition Type of Glucose Reading": {
+      "main": [
+        []
+      ]
+    },
+    "Insert Glucose Reading": {
+      "main": [
+        [
+          {
+            "node": "Select Last 7 Glucose Reading",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Last 7 Glucose Reading": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Ollama Processing Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert patients": {
+      "main": [
+        [
+          {
+            "node": "Insert Glucose Reading",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Type Glucosa Reading": {
+      "main": [
+        [
+          {
+            "node": "Upsert patients",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Downlaod Img Url",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Downlaod Img Url": {
+      "main": [
+        [
+          {
+            "node": "Real Download File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Real Download File": {
+      "main": [
+        [
+          {
+            "node": "Code Converter img to base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Converter img to base64": {
+      "main": [
+        [
+          {
+            "node": "HTTP Llava Processing Img",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Llava Processing Img": {
+      "main": [
+        [
+          {
+            "node": "HTTP Whatsapp Llava",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Ollama Processing Text": {
+      "main": [
+        [
+          {
+            "node": "HTTP WhatsApp Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP WhatsApp Ollama": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "0f0af7da-8110-46d5-bb9e-e95cba1f9fd3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "bbaf8fc138549213a56eb315b56ec01fdfc0ce39d7ac2be988527c2eae0fe160"
+  },
+  "id": "YgVAhmja7yWUy9rD",
+  "tags": []
+}
