@@ -1,0 +1,196 @@
+{
+  "name": "GP - Analytics - Registrar Evento",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "analytics-event",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -656,
+        80
+      ],
+      "id": "6530d451-3c2c-4dc0-859c-04e2cb924d7a",
+      "name": "Webhook Registrar Evento",
+      "webhookId": "5bd949da-a3ba-490c-a00d-b923e8049901"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body ?? $input.first().json;\n\nconst userId = body.user_id;\nconst eventType = body.event_type;\nconst eventSource = body.event_source || 'telegram';\nconst createdAt = body.created_at || new Date().toISOString();\n\nif (!userId || !eventType) {\n  return [{\n    json: {\n      valid: false,\n      error: 'user_id y event_type son obligatorios',\n      received: body\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    valid: true,\n    user_id: String(userId),\n    event_type: String(eventType),\n    event_source: String(eventSource),\n    created_at: createdAt\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        80
+      ],
+      "id": "72f2d737-3392-4545-abf3-f1169151d59f",
+      "name": "Validate Event Payload"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "50ec2b24-b06e-4c71-8967-c48ffb5ff643",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -224,
+        80
+      ],
+      "id": "b2210165-1c24-45d3-859a-fadc55e0b013",
+      "name": "If Valid"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO glucopilot_activity_events (user_id, event_type, event_source, created_at)\nVALUES ($1, $2, $3, $4);",
+        "options": {
+          "queryReplacement": "={{ $json.user_id }}, {{ $json.event_type }}, {{ $json.event_source }}, {{ $json.created_at }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "id": "2f8b999b-00f9-4fc4-9d17-5289b92642a6",
+      "name": "Insert Activity Event",
+      "credentials": {
+        "postgres": {
+          "id": "GAXpCH8wNi8LP8LT",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'ok' } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "251ff40e-c9ad-419b-8016-fc712df3c56a",
+      "name": "Respond OK"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'error', message: $json.error, received: $json.received } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        160
+      ],
+      "id": "e672dbc4-8854-42dc-8ce3-66eac786d6e4",
+      "name": "Respond Error"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Registrar Evento": {
+      "main": [
+        [
+          {
+            "node": "Validate Event Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Event Payload": {
+      "main": [
+        [
+          {
+            "node": "If Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Valid": {
+      "main": [
+        [
+          {
+            "node": "Insert Activity Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Activity Event": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "4a67b3ac-ed06-4cd0-8122-4f30f21e3e2b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6506bdf31aa4fece3ea911a95334dd9018d86c4cd047e319f033b4784e8023b7"
+  },
+  "nodeGroups": [],
+  "id": "2ixXpLsvVlEEG16e",
+  "tags": []
+}

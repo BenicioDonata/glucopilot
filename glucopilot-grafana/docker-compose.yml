@@ -1,0 +1,25 @@
+services:
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: glucopilot-grafana
+
+    ports:
+      - "3000:3000"
+
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+    restart: unless-stopped
+
+    networks:
+      - grafana_network
+      - glucopilot_shared
+
+networks:
+  grafana_network:
+  glucopilot_shared:
+    external: true
+
+volumes:
+  grafana_data:
